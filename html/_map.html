@@ -1,0 +1,68 @@
+{# Animated delivery route, shared by Order Control (seller) and Track order (customer). #}
+{% import "_icons.html" as icon %}
+
+{% macro ship_class(s) -%}
+{%- if s == 'Delivered' %}delivered{% elif s == 'Out for Delivery' %}moving{% elif s == 'Shipped' %}shipped{% else %}waiting{% endif -%}
+{%- endmacro %}
+
+{% macro progress_of(status) -%}
+{{ {'Shipped': 0.38, 'Out for Delivery': 0.74, 'Delivered': 1}.get(status, 0) }}
+{%- endmacro %}
+
+{% macro route_map(order, destination='Customer') %}
+{% set status = order.shipment_status if order else 'Not Created' %}
+{% set progress = progress_of(status)|float %}
+<div class="map-box {{ 'is-idle' if not order or status == 'Not Created' }}" aria-label="GPS route map"
+     {% if order %}data-order="{{ order.id }}" data-progress="{{ progress }}"{% endif %}>
+  <svg class="map-svg" viewBox="0 0 640 300" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <rect class="m-land" width="640" height="300"/>
+    <path class="m-field" d="M0 0h170l-30 120H0z"/>
+    <path class="m-field alt" d="M380 190h260v110H350z"/>
+    <path class="m-field" d="M470 0h170v110h-210z"/>
+    <path class="m-field alt" d="M190 220h120l-20 80H160z"/>
+    <path class="m-water" d="M-10 170 C 80 150, 120 200, 210 190 S 330 120, 400 150 S 560 120, 650 140"/>
+    <path class="m-road" d="M0 255 H640"/>
+    <path class="m-road" d="M300 0 V300"/>
+    <path class="m-road thin" d="M0 70 C 150 90, 380 40, 640 60"/>
+    <g class="m-blocks">
+      <rect x="520" y="40" width="22" height="16" rx="3"/><rect x="548" y="44" width="16" height="14" rx="3"/><rect x="530" y="86" width="18" height="14" rx="3"/>
+      <rect x="60" y="210" width="26" height="18" rx="3"/><rect x="30" y="226" width="18" height="14" rx="3"/>
+      <rect x="330" y="90" width="18" height="14" rx="3"/><rect x="352" y="96" width="14" height="12" rx="3"/>
+    </g>
+    <g class="m-trees">
+      <circle cx="200" cy="40" r="7"/><circle cx="214" cy="48" r="5"/><circle cx="420" cy="250" r="7"/><circle cx="440" cy="244" r="5"/><circle cx="250" cy="120" r="6"/>
+    </g>
+    <path id="route" class="m-route-base" d="M80 240 C 170 240, 160 150, 250 150 S 380 110, 430 110 S 520 70, 560 70" pathLength="100"/>
+    <path class="m-route-done" d="M80 240 C 170 240, 160 150, 250 150 S 380 110, 430 110 S 520 70, 560 70" pathLength="100" style="--p: {{ (progress * 100)|round(1) }}"/>
+    <g class="m-pin origin" transform="translate(80 240)"><circle r="8"/></g>
+    <g class="m-pin dest" transform="translate(560 70)"><circle r="8"/></g>
+    {% if order %}
+      <g class="m-vehicle {{ ship_class(status) }}">
+        <circle class="m-pulse" r="16"/>
+        <circle class="m-vehicle-bg" r="16"/>
+        <text text-anchor="middle" dominant-baseline="central" font-size="16">🚚</text>
+        <animateMotion id="truck-motion" dur="1.6s" fill="freeze" calcMode="spline" keySplines="0.2 0.7 0.2 1" keyPoints="0;{{ progress }}" keyTimes="0;1">
+          <mpath href="#route"/>
+        </animateMotion>
+      </g>
+    {% endif %}
+  </svg>
+  <div class="map-place warehouse-place" aria-label="Warehouse origin">
+    <span aria-hidden="true">🏭</span>
+    <small>Warehouse</small>
+  </div>
+  <div class="map-place customer-place" aria-label="{{ destination }} destination">
+    <span aria-hidden="true">⌂</span>
+    <small>{{ destination }}</small>
+  </div>
+  {% if order %}
+    <div class="map-eta">
+      {{ icon.i('clock', 15) }}
+      {% if status == 'Delivered' %}Delivered
+      {% elif status == 'Out for Delivery' %}Arriving today
+      {% elif status == 'Shipped' %}In transit · 1–2 days
+      {% else %}Awaiting shipment{% endif %}
+    </div>
+  {% endif %}
+</div>
+{% endmacro %}

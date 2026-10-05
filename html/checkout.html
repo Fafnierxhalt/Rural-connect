@@ -1,0 +1,235 @@
+{% extends "base.html" %}
+{% import "_icons.html" as icon %}
+
+{% block title %}Checkout | RuralConnect{% endblock %}
+
+{% block content %}
+{% set k = icon.kind(product.name) %}
+<nav class="crumbs" aria-label="Breadcrumb">
+  <a href="/shop">Customer Shop</a>
+  <span aria-hidden="true">/</span>
+  <span>{{ product.name }}</span>
+  <span aria-hidden="true">/</span>
+  <span aria-current="page">Checkout</span>
+</nav>
+
+<section class="checkout-head">
+  <div>
+    <p class="eyebrow">Checkout</p>
+    <h1>Place an order</h1>
+    <p class="muted">Fast checkout designed for real-world village commerce moments.</p>
+  </div>
+  <ol class="steps" aria-label="Checkout steps">
+    <li class="done">{{ icon.i('check', 14) }}<span>Product</span></li>
+    <li class="current"><b>2</b><span>Delivery</span></li>
+    <li><b>3</b><span>Payment</span></li>
+  </ol>
+</section>
+
+<div class="checkout-layout">
+  <div class="formcard checkout-card">
+    <div class="checkout-header">
+      <div class="checkout-product">
+        <span class="thumb tone-{{ k }}" aria-hidden="true">{{ icon.emoji(product.name) }}</span>
+        <div>
+          <p class="eyebrow subtle">Selected item</p>
+          <h2>{{ product.name }}</h2>
+          <small class="muted">{{ product.seller }} · {{ product.stock }} available</small>
+        </div>
+      </div>
+      <span class="price-pill">₹{{ "{:,.2f}".format(product.price) }}</span>
+    </div>
+
+    <form method="post" class="stacked-form" id="checkout-form">
+      <fieldset class="form-section">
+        <legend><span class="sec-num">1</span>Delivery</legend>
+        <label class="field">
+          <span>Customer name</span>
+          <input name="customer" placeholder="Customer name" autocomplete="name" required>
+        </label>
+        <label class="field">
+          <span>Delivery address</span>
+          <textarea name="address" placeholder="Delivery address" autocomplete="street-address" required></textarea>
+        </label>
+        <div class="field">
+          <span class="field-label" id="qty-label">Quantity</span>
+          <div class="qty" role="group" aria-labelledby="qty-label">
+            <button type="button" class="qty-btn" data-step="-1" aria-label="Decrease quantity">−</button>
+            <input id="quantity" name="quantity" type="number" min="1" max="{{ product.stock }}" value="1" inputmode="numeric" aria-labelledby="qty-label" required>
+            <button type="button" class="qty-btn" data-step="1" aria-label="Increase quantity">+</button>
+          </div>
+        </div>
+      </fieldset>
+
+      <fieldset class="form-section">
+        <legend><span class="sec-num">2</span>Payment</legend>
+        <div class="pay-options">
+          <label class="pay-option">
+            <input type="radio" name="payment_method" value="UPI" checked>
+            <span>{{ icon.i('phone', 20) }}UPI<small>Instant confirmation</small></span>
+          </label>
+          <label class="pay-option">
+            <input type="radio" name="payment_method" value="Card">
+            <span>{{ icon.i('card', 20) }}Card<small>Instant confirmation</small></span>
+          </label>
+          <label class="pay-option">
+            <input type="radio" name="payment_method" value="Cash on Delivery">
+            <span>{{ icon.i('cash', 20) }}Cash on Delivery<small>Pay when it arrives</small></span>
+          </label>
+        </div>
+      </fieldset>
+
+      <button type="submit" class="button lg block"><span>Place Order</span><span class="btn-total" id="btn-total">₹{{ "{:,.2f}".format(product.price) }}</span></button>
+      <p class="muted note">{{ icon.i('shield', 14) }} UPI and Card are treated as paid, while COD remains pending until collection.</p>
+    </form>
+  </div>
+
+  <aside class="checkout-aside">
+    <div class="info-panel summary-card">
+      <p class="eyebrow subtle">Order summary</p>
+      <div class="summary-product">
+        <span class="thumb lg tone-{{ k }}" aria-hidden="true">{{ icon.emoji(product.name) }}<b id="summary-badge">1</b></span>
+        <div>
+          <strong>{{ product.name }}</strong>
+          <small class="muted">{{ icon.kind_label(product.name) }}</small>
+        </div>
+      </div>
+      <dl class="summary-list">
+        <div><dt>Price</dt><dd>₹{{ "{:,.2f}".format(product.price) }}</dd></div>
+        <div><dt>Quantity</dt><dd id="summary-qty">1</dd></div>
+        <div><dt>Delivery</dt><dd class="text-good">Free</dd></div>
+        <div class="summary-total"><dt>Total</dt><dd id="summary-total">₹{{ "{:,.2f}".format(product.price) }}</dd></div>
+      </dl>
+      <p class="secure">{{ icon.i('shield', 15) }} Secure checkout</p>
+    </div>
+
+    <div class="info-panel warm">
+      <p class="eyebrow subtle">Why it feels easy</p>
+      <ul>
+        <li>Low-friction form flow</li>
+        <li>Clear payment choices</li>
+        <li>Fast, familiar delivery steps</li>
+        <li>Built for everyday business use</li>
+      </ul>
+    </div>
+  </aside>
+</div>
+
+{# Payment step: a short, clearly-labelled simulation before the order is sent #}
+<div class="pay-sim" id="pay-sim" hidden>
+  <div class="modal-scrim"></div>
+  <div class="pay-sim-panel" role="alertdialog" aria-modal="true" aria-labelledby="pay-sim-title">
+    <div class="pay-sim-visual" id="pay-sim-visual" aria-hidden="true"></div>
+    <h3 id="pay-sim-title">Scan to pay</h3>
+    <p class="pay-sim-amount" id="pay-sim-amount"></p>
+    <ol class="pay-sim-steps" id="pay-sim-steps" aria-live="polite"></ol>
+    <div class="pay-sim-bar" aria-hidden="true"><span id="pay-sim-bar"></span></div>
+    <p class="tiny muted">{{ icon.i('shield', 13) }} Demo payment — no real money moves.</p>
+    <button type="button" class="button secondary small" data-pay-cancel>Cancel</button>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  (() => {
+    const price = {{ product.price | tojson }};
+    const max = {{ product.stock | tojson }};
+    const qtyInput = document.querySelector('#quantity');
+    const outs = { qty: document.querySelector('#summary-qty'), badge: document.querySelector('#summary-badge'), total: document.querySelector('#summary-total'), btn: document.querySelector('#btn-total') };
+    const steps = document.querySelectorAll('.steps li');
+    const form = document.querySelector('#checkout-form');
+    const update = () => {
+      const qty = Math.min(Math.max(parseInt(qtyInput.value, 10) || 1, 1), max || 1);
+      outs.qty.textContent = qty;
+      outs.badge.textContent = qty;
+      outs.total.textContent = RC.money(price * qty);
+      outs.btn.textContent = RC.money(price * qty);
+      outs.total.classList.remove('bump'); void outs.total.offsetWidth; outs.total.classList.add('bump');
+    };
+    document.querySelectorAll('[data-step]').forEach((b) => b.addEventListener('click', () => {
+      const v = (parseInt(qtyInput.value, 10) || 1) + Number(b.dataset.step);
+      qtyInput.value = Math.min(Math.max(v, 1), max || 1);
+      update();
+    }));
+    qtyInput.addEventListener('input', update);
+
+    // Payment step: UPI shows a demo QR, Card "contacts the bank", COD just confirms — then the form submits as usual
+    const sim = document.querySelector('#pay-sim');
+    const simSteps = document.querySelector('#pay-sim-steps');
+    const simBar = document.querySelector('#pay-sim-bar');
+    const flows = {
+      UPI: { title: 'Scan to pay', visual: 'qr', steps: [['Waiting for payment', 2200], ['Payment successful', 700], ['Confirming your order', 600]] },
+      Card: { title: 'Processing card', visual: 'card', steps: [['Contacting your bank', 900], ['Verifying OTP', 1000], ['Payment successful', 600], ['Confirming your order', 500]] },
+      'Cash on Delivery': { title: 'Cash on Delivery', visual: 'cod', steps: [['Reserving your items', 700], ['Confirming your order', 600]] },
+    };
+    let timers = [];
+
+    function demoQr(seed) {
+      const n = 25, cells = [];
+      let x = seed % 2147483647 || 7;
+      const rnd = () => (x = (x * 16807) % 2147483647) / 2147483647;
+      const eyeZone = (r, c) => (r < 8 && c < 8) || (r < 8 && c >= n - 8) || (r >= n - 8 && c < 8);
+      for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (!eyeZone(r, c) && rnd() > 0.5) cells.push(`M${c} ${r}h1v1h-1z`);
+      const eye = (cx, cy) => `<path fill-rule="evenodd" d="M${cx} ${cy}h7v7h-7z M${cx + 1} ${cy + 1}v5h5v-5z"/><rect x="${cx + 2}" y="${cy + 2}" width="3" height="3"/>`;
+      return `<svg class="qr" viewBox="-2 -2 29 29"><rect x="-2" y="-2" width="29" height="29" rx="2" fill="#fff"/><g fill="#13201a"><path d="${cells.join('')}"/>${eye(0, 0)}${eye(n - 7, 0)}${eye(0, n - 7)}</g></svg><small>Demo QR · not a real payment code</small>`;
+    }
+    const visuals = {
+      qr: () => demoQr(Math.round(price * 100) + Date.now() % 9973),
+      card: () => `<div class="sim-card"><span>{{ icon.i('card', 22) }}</span><b>•••• •••• •••• 4242</b><small>RURALCONNECT DEMO</small></div>`,
+      cod: () => `<div class="sim-cod">{{ icon.i('cash', 34) }}</div>`,
+    };
+
+    function stopSim() {
+      timers.forEach(clearTimeout); timers = [];
+      sim.hidden = true;
+      delete form.dataset.paid;
+    }
+    function runSim(method) {
+      const flow = flows[method] || flows.UPI;
+      const speed = RC.reduced ? 0.4 : 1;
+      document.querySelector('#pay-sim-title').textContent = RC.t(flow.title);
+      document.querySelector('#pay-sim-amount').textContent = outs.btn.textContent;
+      document.querySelector('#pay-sim-visual').innerHTML = visuals[flow.visual]();
+      document.querySelector('#pay-sim-visual').dataset.kind = flow.visual;
+      simSteps.innerHTML = flow.steps.map(([label]) => `<li>${RC.esc(RC.t(label))}</li>`).join('');
+      const items = [...simSteps.children];
+      const total = flow.steps.reduce((a, [, ms]) => a + ms, 0) * speed;
+      simBar.style.transition = 'none'; simBar.style.width = '0%';
+      sim.hidden = false;
+      requestAnimationFrame(() => requestAnimationFrame(() => { simBar.style.transition = `width ${total}ms linear`; simBar.style.width = '100%'; }));
+      let at = 0;
+      flow.steps.forEach(([, ms], i) => {
+        timers.push(setTimeout(() => {
+          items.forEach((li, j) => { li.className = j < i ? 'done' : (j === i ? 'active' : ''); });
+        }, at));
+        at += ms * speed;
+      });
+      timers.push(setTimeout(() => {
+        items.forEach((li) => { li.className = 'done'; });
+        sim.querySelector('.pay-sim-panel').classList.add('is-done');
+        form.dataset.paid = 'true';
+        form.requestSubmit ? form.requestSubmit() : form.submit();
+      }, at));
+    }
+    form.addEventListener('submit', (event) => {
+      if (form.dataset.paid) return;            // simulation finished: let the order go through
+      event.preventDefault();
+      if (!sim.hidden) return;                  // already running (e.g. Enter pressed again)
+      sim.querySelector('.pay-sim-panel').classList.remove('is-done');
+      runSim(form.payment_method.value);
+    });
+    sim.querySelector('[data-pay-cancel]').addEventListener('click', stopSim);
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !sim.hidden && !form.dataset.submitting) stopSim(); });
+    window.addEventListener('pageshow', () => { timers = []; sim.hidden = true; delete form.dataset.paid; });
+
+    // Advance the step indicator once delivery details are filled
+    form.addEventListener('input', () => {
+      const ready = form.customer.value.trim() && form.address.value.trim();
+      steps[1].className = ready ? 'done' : 'current';
+      steps[2].className = ready ? 'current' : '';
+    });
+    update();
+  })();
+</script>
+{% endblock %}

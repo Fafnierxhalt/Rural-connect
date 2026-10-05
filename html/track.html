@@ -1,0 +1,233 @@
+{% extends "base.html" %}
+{% import "_icons.html" as icon %}
+{% from "_map.html" import route_map %}
+
+{% block title %}{% if order %}Order #{{ order.id }} · Track order{% else %}Track your order{% endif %} | RuralConnect{% endblock %}
+
+{# The confirmation hero below already says the order went through #}
+{% block flash_area %}{% if placed %}{% set _ = get_flashed_messages() %}{% else %}{{ super() }}{% endif %}{% endblock %}
+
+{% macro search_form(compact=False) %}
+  <form class="track-search {{ 'compact' if compact }}" action="/track" method="get" role="search">
+    {{ icon.i('search', 18) }}
+    <input type="search" name="q" placeholder="Tracking ID or order number" aria-label="Tracking ID or order number" autocomplete="off" spellcheck="false" {% if not compact %}value="{{ query }}" autofocus{% endif %} required>
+    <button type="submit" class="{{ 'small' if compact }}">Track</button>
+  </form>
+{% endmacro %}
+
+{% block content %}
+<nav class="crumbs" aria-label="Breadcrumb">
+  <a href="/shop">Customer Shop</a>
+  <span aria-hidden="true">/</span>
+  {% if order %}
+    <a href="/track">Track order</a>
+    <span aria-hidden="true">/</span>
+    <span aria-current="page">#{{ order.id }}</span>
+  {% else %}
+    <span aria-current="page">Track order</span>
+  {% endif %}
+</nav>
+
+{% if order %}
+  {% set steps = ["Not Created", "Shipped", "Out for Delivery", "Delivered"] %}
+  {% set status = order.shipment_status %}
+  {% set step_index = steps.index(status) if status in steps else 0 %}
+  {% set paid = order.payment_status == 'Paid' %}
+  {% set cod = order.payment_method == 'Cash on Delivery' %}
+  {% set amount = "₹{:,.2f}".format(order.amount) %}
+  {% set k = icon.kind(order.product_name) %}
+
+  {% if placed %}
+    <section class="confirm-hero">
+      <span class="confirm-check" aria-hidden="true">{{ icon.i('check', 34) }}</span>
+      <div class="confirm-copy">
+        <p class="eyebrow">Order #{{ order.id }}</p>
+        <h1>Order confirmed</h1>
+        <p class="lead">
+          Thank you, {{ order.customer }}!
+          {% if paid %}We've received {{ amount }} by {{ order.payment_method }}.{% else %}Please keep {{ amount }} ready — you pay in cash when it arrives.{% endif %}
+          Keep this page to follow your delivery live.
+        </p>
+      </div>
+      <div class="confirm-actions">
+        <button type="button" class="button secondary" data-share>{{ icon.i('share', 16) }}<span>Share tracking link</span></button>
+        <a class="button" href="/shop">Continue shopping</a>
+      </div>
+    </section>
+  {% else %}
+    <section class="page-head track-head">
+      <div>
+        <p class="eyebrow">Track order</p>
+        <h1>Order #{{ order.id }}</h1>
+        <p class="lead">Placed {{ order.created_at }} · {{ order.quantity }} × {{ order.product_name }}</p>
+      </div>
+      {{ search_form(compact=True) }}
+    </section>
+  {% endif %}
+
+  <div class="track-page">
+    <section class="card track-status" data-track data-order="{{ order.id }}" data-status="{{ status }}" data-payment="{{ order.payment_status }}">
+      <div class="track-status-head">
+        <div>
+          <p class="eyebrow subtle">Delivery status</p>
+          <h2 class="status-line status-{{ step_index }}">
+            {% if status == 'Delivered' %}Delivered
+            {% elif status == 'Out for Delivery' %}Out for delivery — arriving today
+            {% elif status == 'Shipped' %}Shipped — on its way
+            {% else %}Order received — getting it ready{% endif %}
+          </h2>
+          <p class="muted status-sub">
+            {% if status == 'Delivered' %}Handed over to you. Thank you for buying from a local maker!
+            {% elif status == 'Out for Delivery' %}{% if cod and not paid %}Keep {{ amount }} ready for the delivery partner.{% else %}Your delivery partner is on the way to your village.{% endif %}
+            {% elif status == 'Shipped' %}Expected in 1–2 days. You'll see every move here.
+            {% else %}The seller is packing your order. Tracking starts as soon as it ships.{% endif %}
+          </p>
+        </div>
+        <span class="live-pill subtle"><span class="live-dot" aria-hidden="true"></span>Live updates</span>
+      </div>
+
+      <ol class="stepper" aria-label="Shipment progress">
+        {% for step in steps %}
+          <li class="{% if loop.index0 < step_index or status == 'Delivered' %}done{% elif loop.index0 == step_index %}current{% endif %}" {% if loop.index0 == step_index %}aria-current="step"{% endif %}>{{ 'Order placed' if loop.first else step }}</li>
+        {% endfor %}
+      </ol>
+
+      {{ route_map(order, 'You') }}
+
+      <h3 class="mini-title track-timeline-title">Timeline</h3>
+      <ol class="timeline">
+        <li class="done"><strong>Order placed</strong><small>{{ order.created_at }}</small></li>
+        <li class="{{ 'done' if paid else 'current' }}"><strong>Payment {{ order.payment_status|lower }}</strong><small>{{ order.payment_method }}{% if cod and not paid %} · pay on delivery{% endif %}</small></li>
+        <li class="{{ 'done' if step_index >= 1 else 'current' }}"><strong>Shipment created</strong><small>{{ order.tracking_id or 'Being packed by the seller' }}</small></li>
+        <li class="{{ 'done' if step_index >= 2 else ('current' if step_index == 1 else '') }}"><strong>Out for Delivery</strong><small>Rural Market → {{ order.address }}</small></li>
+        <li class="{{ 'done' if step_index == 3 else ('current' if step_index == 2 else '') }}"><strong>Delivered</strong><small>{{ 'Handed over' if step_index == 3 else 'Pending' }}</small></li>
+      </ol>
+    </section>
+
+    <aside class="track-side">
+      <section class="card track-summary">
+        <div class="summary-product">
+          <span class="thumb lg tone-{{ k }}" aria-hidden="true">{{ icon.emoji(order.product_name) }}<b>{{ order.quantity }}</b></span>
+          <div>
+            <strong>{{ order.product_name }}</strong>
+            <small class="muted">{{ icon.kind_label(order.product_name) }} · Qty {{ order.quantity }}</small>
+          </div>
+        </div>
+        <dl class="summary-list">
+          <div><dt>Total</dt><dd><strong>{{ amount }}</strong></dd></div>
+          <div><dt>Payment</dt><dd><span class="badge {{ 'paid' if paid else 'pending' }}">{{ order.payment_status }}</span> <small class="muted">{{ order.payment_method }}</small></dd></div>
+          <div><dt>Tracking</dt><dd>
+            {% if order.tracking_id %}
+              <span class="track-id"><span class="tracking-code">{{ order.tracking_id }}</span><button type="button" class="icon-btn sm" data-copy="{{ order.tracking_id }}" data-copy-label="Tracking ID copied" aria-label="Copy tracking ID" title="Copy tracking ID">{{ icon.i('copy', 14) }}</button></span>
+            {% else %}<span class="muted">Assigned when shipped</span>{% endif %}
+          </dd></div>
+        </dl>
+        <div class="track-people">
+          <div><span class="avatar sm" aria-hidden="true">{{ order.customer[:1]|upper }}</span><span><small>Deliver to</small><strong>{{ order.customer }}</strong><em>{{ order.address }}</em></span></div>
+          <div><span class="avatar sm seller" aria-hidden="true">{{ icon.i('store', 14) }}</span><span><small>Seller</small><strong>{{ order.seller }}</strong></span></div>
+          <div><span class="avatar sm partner" aria-hidden="true">{{ icon.i('truck', 14) }}</span><span><small>Delivery partner</small><strong>RuralConnect Logistics</strong></span></div>
+        </div>
+        {% if not placed %}
+          <button type="button" class="button secondary block" data-share>{{ icon.i('share', 16) }}<span>Share tracking link</span></button>
+        {% endif %}
+      </section>
+
+      {% if placed %}
+        <section class="card track-lookup">
+          <p class="eyebrow subtle">Track another order</p>
+          {{ search_form(compact=True) }}
+        </section>
+      {% endif %}
+    </aside>
+  </div>
+{% else %}
+  <section class="track-start">
+    <span class="track-start-icon" aria-hidden="true">{{ icon.i('truck', 30) }}</span>
+    <p class="eyebrow">Track order</p>
+    <h1>Track your order</h1>
+    <p class="lead">Enter the tracking ID from your confirmation (like <code>RC-1A2B3C4D</code>) or your order number to see where your delivery is — live.</p>
+    {% if query %}
+      <p class="track-miss" role="alert">{{ icon.i('alert', 16) }}<span>No order matches “{{ query }}”. Check the ID on your confirmation and try again.</span></p>
+    {% endif %}
+    {{ search_form() }}
+    <div class="recent-orders" id="recent-orders" hidden>
+      <p class="eyebrow subtle">Ordered on this device</p>
+      <ul id="recent-list"></ul>
+    </div>
+  </section>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+(() => {
+  const MINE = 'rc-my-orders';
+  const readMine = () => { try { return JSON.parse(localStorage.getItem(MINE) || '[]'); } catch (e) { return []; } };
+  const track = document.querySelector('[data-track]');
+
+  if (track) {
+    const id = Number(track.dataset.order);
+    try { localStorage.setItem(MINE, JSON.stringify([id, ...readMine().filter((x) => x !== id)].slice(0, 6))); } catch (e) {}
+    const link = `${location.origin}/track/${id}`;
+    if (location.search.includes('placed=1')) {
+      history.replaceState(null, '', `/track/${id}`);   // a refresh shouldn't celebrate twice
+      confetti();
+    }
+
+    // Share (phone share sheet) or copy the link
+    document.querySelectorAll('[data-share]').forEach((b) => b.addEventListener('click', async () => {
+      if (navigator.share) {
+        try { await navigator.share({ title: `RuralConnect order #${id}`, text: 'Follow my delivery live', url: link }); return; } catch (e) { if (e.name === 'AbortError') return; }
+      }
+      try { await navigator.clipboard.writeText(link); RC.toast('Tracking link copied', link); }
+      catch (e) { RC.toast('Tracking link', link); }
+    }));
+
+    // Live: when the seller (or the courier, through the Node API) moves this order, refresh in place
+    document.addEventListener('rc:live', (e) => {
+      const o = e.detail.orders.find((x) => x.id === id);
+      if (!o || (o.shipment_status === track.dataset.status && o.payment_status === track.dataset.payment)) return;
+      track.dataset.status = o.shipment_status; track.dataset.payment = o.payment_status;
+      const note = { title: RC.t('Order update'), body: `Order #${id} · ${RC.t(o.shipment_status)} · ${RC.t(o.payment_status)}` };
+      const typing = document.activeElement && document.activeElement.matches('input');
+      if (document.hidden || typing) RC.toast(note.title, note.body, { label: 'Refresh', run: () => RC.softReload([]) });
+      else RC.softReload([note]);
+    });
+  }
+
+  // Lookup page: orders placed from this device, with their live status
+  const recent = document.querySelector('#recent-orders');
+  const SHIP = { Delivered: 'delivered', 'Out for Delivery': 'moving', Shipped: 'shipped' };
+  if (recent) {
+    const mine = readMine();
+    document.addEventListener('rc:live', (e) => {
+      const rows = mine.map((id) => e.detail.orders.find((o) => o.id === id)).filter(Boolean);
+      recent.hidden = !rows.length;
+      document.querySelector('#recent-list').innerHTML = rows.map((o) => `
+        <li><a href="/track/${o.id}">
+          <span class="recent-main"><strong>#${o.id} · ${RC.esc(o.product_name)}</strong><small>${RC.esc(o.created_at)} · ${RC.money(o.amount)}</small></span>
+          <span class="badge shipment ${SHIP[o.shipment_status] || 'waiting'}">${RC.esc(RC.t(o.shipment_status))}</span>
+          {{ icon.i('chevron-right', 16) }}
+        </a></li>`).join('');
+    });
+  }
+
+  function confetti() {
+    if (RC.reduced) return;
+    const box = document.createElement('div');
+    box.className = 'confetti';
+    box.setAttribute('aria-hidden', 'true');
+    const colors = ['#1d5b43', '#e9a93a', '#3fae7a', '#2c6aa8', '#e5604c', '#f7d08a'];
+    for (let i = 0; i < 110; i++) {
+      const bit = document.createElement('i');
+      bit.style.cssText = `--x:${Math.random() * 100}vw;--dx:${Math.random() * 24 - 12}vw;--r:${Math.random() * 900 - 450}deg;`
+        + `--d:${2.4 + Math.random() * 1.8}s;--delay:${Math.random() * 0.5}s;background:${colors[i % colors.length]}`;
+      if (i % 3 === 0) bit.classList.add('round');
+      box.appendChild(bit);
+    }
+    document.body.appendChild(box);
+    setTimeout(() => box.remove(), 5200);
+  }
+})();
+</script>
+{% endblock %}

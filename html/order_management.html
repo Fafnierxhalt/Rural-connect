@@ -1,0 +1,313 @@
+{% extends "base.html" %}
+{% import "_icons.html" as icon %}
+
+{% block title %}Order Control | RuralConnect{% endblock %}
+{% block live_refresh %}orders{% endblock %}
+
+{% from "_map.html" import route_map, ship_class %}
+
+{% block content %}
+<section class="page-head">
+  <div>
+    <p class="eyebrow">Operations</p>
+    <h1>Order tracking</h1>
+    <p class="lead">Live logistics for every order — from the warehouse to the customer's door.</p>
+  </div>
+  <div class="page-actions">
+    <a class="button secondary" href="/">{{ icon.i('home', 16) }}<span>Dashboard</span></a>
+    <button type="button" class="button" data-drawer-open="order-drawer">{{ icon.i('plus', 16) }}<span>New order</span></button>
+  </div>
+</section>
+
+{# Kept for small screens and keyboard users: same GET picker as before #}
+<form class="order-picker" method="get" action="/orders/manage">
+  <label for="order-select">Track an order</label>
+  <select id="order-select" name="order_id" onchange="this.form.submit()" {% if not orders %}disabled{% endif %}>
+    {% for o in orders %}
+      <option value="{{ o.id }}" {% if selected_order and o.id == selected_order.id %}selected{% endif %}>
+        #{{ o.id }} · {{ o.customer }} · {{ o.shipment_status }}
+      </option>
+    {% else %}
+      <option>No active orders</option>
+    {% endfor %}
+  </select>
+</form>
+
+<div class="track-layout">
+  <aside class="card order-rail" aria-label="Orders">
+    <div class="rail-head">
+      <h3>Orders <span class="count-pill">{{ orders|length }}</span></h3>
+      <label class="search-field">
+        {{ icon.i('search', 15) }}
+        <input type="search" placeholder="Search" aria-label="Search orders" id="rail-search" data-page-search>
+      </label>
+    </div>
+    <ul class="rail-list" id="rail-list">
+      {% for o in orders %}
+        <li data-text="{{ (o.id ~ ' ' ~ o.customer ~ ' ' ~ (o.tracking_id or '') ~ ' ' ~ o.product_name)|lower }}">
+          <a href="/orders/manage?order_id={{ o.id }}" class="rail-item {% if selected_order and o.id == selected_order.id %}is-active{% endif %}" {% if selected_order and o.id == selected_order.id %}aria-current="true"{% endif %}>
+            <span class="avatar sm" aria-hidden="true">{{ o.customer[:1]|upper }}</span>
+            <span class="rail-main">
+              <strong>#{{ o.id }} · {{ o.customer }}</strong>
+              <small>{{ o.product_name }}</small>
+            </span>
+            <span class="rail-side">
+              <span class="badge shipment {{ ship_class(o.shipment_status) }}">{{ o.shipment_status }}</span>
+              <small>{% if o.source == 'api' %}<span class="src-badge" title="Placed through the Node API">API</span>{% endif %}₹{{ "{:,.0f}".format(o.amount) }}</small>
+            </span>
+          </a>
+        </li>
+      {% else %}
+        <li class="empty-state">No active orders.</li>
+      {% endfor %}
+    </ul>
+  </aside>
+
+  <section class="management-card gps-panel">
+    <div class="gps-header">
+      <div>
+        <p class="eyebrow subtle">Live logistics</p>
+        <h2>Vehicle tracking</h2>
+      </div>
+      <span class="gps-pill">GPS live</span>
+    </div>
+
+    {% set steps = ["Not Created", "Shipped", "Out for Delivery", "Delivered"] %}
+    {% set status = selected_order.shipment_status if selected_order else "Not Created" %}
+    {% set step_index = steps.index(status) if status in steps else 0 %}
+
+    {% if selected_order %}
+      <div class="selected-order">
+        <div>
+          <strong>Order #{{ selected_order.id }} · {{ selected_order.customer }}</strong>
+          <div class="route-tag">Route: Rural Market → Village Hub · {{ selected_order.shipment_status }}</div>
+        </div>
+        <div class="track-id">
+          {% if selected_order.tracking_id %}
+            <span class="tracking-code">{{ selected_order.tracking_id }}</span>
+            <button type="button" class="icon-btn sm" data-copy="{{ selected_order.tracking_id }}" data-copy-label="Tracking ID copied" aria-label="Copy tracking ID" title="Copy tracking ID">{{ icon.i('copy', 14) }}</button>
+          {% else %}
+            <span class="muted">Tracking pending</span>
+          {% endif %}
+        </div>
+      </div>
+
+      <ol class="stepper" aria-label="Shipment progress">
+        {% for step in steps %}
+          <li class="{% if loop.index0 < step_index or status == 'Delivered' %}done{% elif loop.index0 == step_index %}current{% endif %}" {% if loop.index0 == step_index %}aria-current="step"{% endif %}>{{ step }}</li>
+        {% endfor %}
+      </ol>
+    {% else %}
+      <div class="route-tag">No active order selected</div>
+    {% endif %}
+
+    {{ route_map(selected_order) }}
+
+    {% if selected_order %}
+      <div class="track-details">
+        <div>
+          <h3 class="mini-title">Timeline</h3>
+          {% set paid = selected_order.payment_status == 'Paid' %}
+          {% set cod = selected_order.payment_method == 'Cash on Delivery' %}
+          <ol class="timeline">
+            <li class="done"><strong>Order placed</strong><small>{{ selected_order.created_at }}</small></li>
+            <li class="{{ 'done' if paid else 'current' }}"><strong>Payment {{ selected_order.payment_status|lower }}</strong><small>{{ selected_order.payment_method }}{% if cod and not paid %} · collected on delivery{% endif %}</small></li>
+            <li class="{{ 'done' if step_index >= 1 else ('current' if paid or cod else '') }}"><strong>Shipment created</strong><small>{{ selected_order.tracking_id or 'Waiting for shipment' }}</small></li>
+            <li class="{{ 'done' if step_index >= 2 else ('current' if step_index == 1 else '') }}"><strong>Out for Delivery</strong><small>Rural Market → Village Hub</small></li>
+            <li class="{{ 'done' if step_index == 3 else ('current' if step_index == 2 else '') }}"><strong>Delivered</strong><small>{{ 'Handed over' if step_index == 3 else 'Pending' }}</small></li>
+          </ol>
+        </div>
+        <div>
+          <h3 class="mini-title">Order details</h3>
+          <dl class="detail-grid">
+            <div><dt>Customer</dt><dd>{{ selected_order.customer }}</dd></div>
+            <div><dt>Product</dt><dd>{{ selected_order.product_name }} × {{ selected_order.quantity }}</dd></div>
+            <div><dt>Amount</dt><dd>₹{{ "{:,.2f}".format(selected_order.amount) }}</dd></div>
+            <div><dt>Payment</dt><dd><span class="badge {{ 'paid' if paid else 'pending' }}">{{ selected_order.payment_status }}</span></dd></div>
+            <div class="span-2"><dt>Address</dt><dd>{{ selected_order.address }}</dd></div>
+          </dl>
+          <div class="action-list">
+            <form method="post" action="/orders/manage/refresh/{{ selected_order.id }}">
+              <button type="submit" class="small">{{ icon.i('refresh', 14) }}Refresh</button>
+            </form>
+            <a class="button small secondary" href="/api/order/{{ selected_order.id }}" target="_blank" rel="noopener">{{ icon.i('code', 14) }}API</a>
+          </div>
+        </div>
+      </div>
+    {% endif %}
+  </section>
+</div>
+
+<section class="card table-card">
+  <div class="card-head">
+    <div>
+      <p class="eyebrow">Orders</p>
+      <h2>Live order status</h2>
+    </div>
+  </div>
+
+  <div class="tablewrap">
+    <table class="stack" id="oc-table">
+      <thead>
+      <tr>
+        <th>Order</th>
+        <th>Customer</th>
+        <th>Tracking</th>
+        <th>Payment</th>
+        <th>Shipment</th>
+        <th>Action</th>
+      </tr>
+      </thead>
+      <tbody>
+      {% for o in orders %}
+        <tr data-row class="{{ 'is-selected' if selected_order and o.id == selected_order.id }}">
+          <td class="order-id">#{{ o.id }}</td>
+          <td>
+            <div class="person"><span class="avatar sm" aria-hidden="true">{{ o.customer[:1]|upper }}</span><strong>{{ o.customer }}</strong></div>
+          </td>
+          <td>
+            {% if o.tracking_id %}
+              <span class="tracking-code">{{ o.tracking_id }}</span>
+            {% else %}
+              <span class="muted">Pending</span>
+            {% endif %}
+          </td>
+          <td>
+            <span class="badge {% if o.payment_status == 'Paid' %}paid{% else %}pending{% endif %}">{{ o.payment_status }}</span>
+          </td>
+          <td>
+            <span class="badge shipment {{ ship_class(o.shipment_status) }}">{{ o.shipment_status }}</span>
+          </td>
+          <td>
+            <div class="action-list">
+              <form method="post" action="/orders/manage/refresh/{{ o.id }}">
+                <button type="submit" class="small secondary">{{ icon.i('refresh', 14) }}Refresh</button>
+              </form>
+              <form method="post" action="/orders/manage/delete/{{ o.id }}" data-confirm="Delete order #{{ o.id }}? Stock will be restored." data-confirm-title="Delete order?">
+                <button type="submit" class="small danger">{{ icon.i('trash', 14) }}Delete</button>
+              </form>
+            </div>
+          </td>
+        </tr>
+      {% else %}
+        <tr>
+          <td colspan="6" class="empty-state">No active orders.</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <div class="pager" id="oc-pager" hidden></div>
+</section>
+
+{# New order (phone, WhatsApp or walk-in customers) #}
+<div class="drawer" id="order-drawer" hidden>
+  <div class="drawer-scrim" data-drawer-close></div>
+  <aside class="drawer-panel" role="dialog" aria-modal="true" aria-labelledby="order-title">
+    <div class="drawer-head">
+      <div>
+        <p class="eyebrow subtle">Phone &amp; walk-in orders</p>
+        <h2 id="order-title">New order</h2>
+      </div>
+      <button type="button" class="icon-btn" data-drawer-close aria-label="Close">{{ icon.i('x') }}</button>
+    </div>
+    {% set in_stock = products|selectattr('stock', 'gt', 0)|list %}
+    {% if in_stock %}
+      <form method="post" action="/orders/manage/create" class="stacked-form" id="order-form">
+        <label class="field">
+          <span>Customer name</span>
+          <input name="customer" placeholder="Customer name" autocomplete="off" data-autofocus required>
+        </label>
+        <label class="field">
+          <span>Delivery address</span>
+          <textarea name="address" rows="2" placeholder="Delivery address" required></textarea>
+        </label>
+        <label class="field">
+          <span>Product</span>
+          <select name="product_id" id="no-product" required>
+            {% for p in in_stock %}
+              <option value="{{ p.id }}" data-price="{{ p.price }}" data-stock="{{ p.stock }}">{{ p.name }} · ₹{{ "{:,.0f}".format(p.price) }} · {{ p.stock }} left</option>
+            {% endfor %}
+          </select>
+        </label>
+        <div class="field">
+          <span class="field-label" id="no-qty-label">Quantity</span>
+          <div class="qty" role="group" aria-labelledby="no-qty-label">
+            <button type="button" class="qty-btn" data-qty="-1" aria-label="Decrease quantity">−</button>
+            <input id="no-qty" name="quantity" type="number" min="1" value="1" inputmode="numeric" aria-labelledby="no-qty-label" required>
+            <button type="button" class="qty-btn" data-qty="1" aria-label="Increase quantity">+</button>
+          </div>
+        </div>
+        <div class="field">
+          <span class="field-label">Payment</span>
+          <div class="pay-options compact">
+            <label class="pay-option"><input type="radio" name="payment_method" value="UPI" checked><span>{{ icon.i('phone', 18) }}UPI</span></label>
+            <label class="pay-option"><input type="radio" name="payment_method" value="Card"><span>{{ icon.i('card', 18) }}Card</span></label>
+            <label class="pay-option"><input type="radio" name="payment_method" value="Cash on Delivery"><span>{{ icon.i('cash', 18) }}Cash on Delivery</span></label>
+          </div>
+        </div>
+        <div class="order-total"><span>Total</span><strong id="no-total">₹0.00</strong></div>
+        <p class="hint" id="no-hint">{{ icon.i('zap', 14) }}<span>Paid orders get a tracking ID and ship right away.</span></p>
+        <div class="drawer-actions">
+          <button type="button" class="button secondary" data-drawer-close>Cancel</button>
+          <button type="submit">{{ icon.i('plus', 16) }}Create order</button>
+        </div>
+      </form>
+    {% else %}
+      <div class="empty-state">
+        <span class="empty-art" aria-hidden="true">📦</span>
+        Every product is out of stock.
+        <a class="button small" href="/products">Restock products</a>
+      </div>
+    {% endif %}
+  </aside>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+(() => {
+  // Rail search
+  const items = [...document.querySelectorAll('#rail-list [data-text]')];
+  document.querySelector('#rail-search').addEventListener('input', (e) => {
+    const q = e.target.value.trim().toLowerCase();
+    items.forEach((li) => { li.hidden = q && !li.dataset.text.includes(q); });
+  });
+  document.querySelector('.rail-item.is-active')?.scrollIntoView({ block: 'nearest' });
+  RC.busy = () => document.querySelector('#rail-search').value.trim() !== '' || pager.page > 1;
+
+  // Long order list: 10 per page, opening on the page with the selected order
+  const tableRows = [...document.querySelectorAll('#oc-table [data-row]')];
+  const pager = RC.pager(document.querySelector('#oc-pager'), 10);
+  pager.set(tableRows);
+  pager.goTo(document.querySelector('#oc-table tr.is-selected'));
+
+  // New order drawer: quantity limited to stock, live total
+  const orderForm = document.querySelector('#order-form');
+  if (orderForm) {
+    const product = orderForm.querySelector('#no-product');
+    const qty = orderForm.querySelector('#no-qty');
+    const total = orderForm.querySelector('#no-total');
+    const hint = orderForm.querySelector('#no-hint span');
+    const update = () => {
+      const opt = product.selectedOptions[0];
+      const max = Number(opt.dataset.stock) || 1;
+      qty.max = max;
+      const n = Math.min(Math.max(parseInt(qty.value, 10) || 1, 1), max);
+      if (String(n) !== qty.value && document.activeElement !== qty) qty.value = n;
+      total.textContent = RC.money(Number(opt.dataset.price) * n);
+      const cod = orderForm.payment_method.value === 'Cash on Delivery';
+      hint.textContent = cod ? 'Cash on Delivery stays pending until you ship and collect it.' : 'Paid orders get a tracking ID and ship right away.';
+    };
+    orderForm.querySelectorAll('[data-qty]').forEach((b) => b.addEventListener('click', () => {
+      qty.value = (parseInt(qty.value, 10) || 1) + Number(b.dataset.qty);
+      qty.blur(); update();
+    }));
+    orderForm.addEventListener('input', update);
+    orderForm.addEventListener('change', update);
+    update();
+  }
+})();
+</script>
+{% endblock %}

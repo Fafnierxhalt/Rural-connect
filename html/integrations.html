@@ -1,0 +1,268 @@
+{% extends "base.html" %}
+{% import "_icons.html" as icon %}
+
+{% block title %}Integrations | RuralConnect{% endblock %}
+{% block live_refresh %}events{% endblock %}
+
+{% block content %}
+{% set api = public_api_url %}
+{% set state = 'online' if status.connected else ('warn' if status.online else 'offline') %}
+{% set kinds = {
+  'order.created': ('🛒', 'New order'),
+  'order.deleted': ('🗑️', 'Order deleted'),
+  'payment.updated': ('💳', 'Payment updated'),
+  'payment.collected': ('💵', 'Cash collected'),
+  'shipment.created': ('📦', 'Shipment created'),
+  'shipment.updated': ('🚚', 'Shipment update'),
+  'product.created': ('🧺', 'Product added'),
+  'product.updated': ('✏️', 'Product updated'),
+  'product.deleted': ('🗑️', 'Product removed'),
+  'catalog.reset': ('♻️', 'Catalog restored'),
+  'catalog.imported': ('📥', 'Data imported'),
+} %}
+
+<section class="page-head">
+  <div>
+    <p class="eyebrow">Connections</p>
+    <h1>Integrations</h1>
+    <p class="lead">Your website and the Payments &amp; Logistics API share one live database. Every order, payment and shipment stays in sync — wherever it comes from.</p>
+  </div>
+  <div class="page-actions">
+    <a class="button secondary" href="{{ api }}" target="_blank" rel="noopener">{{ icon.i('external', 16) }}<span>Open the API</span></a>
+    <form method="post" action="/integrations/test-order">
+      <button type="submit" data-needs-api>{{ icon.i('send', 16) }}Send test order</button>
+    </form>
+  </div>
+</section>
+
+<section class="card sysmap-card">
+  <div class="card-head">
+    <div>
+      <p class="eyebrow subtle">How it connects</p>
+      <h2>System map</h2>
+    </div>
+    <span class="conn-pill" data-int-state data-state="{{ state }}">{{ 'Connected' if status.connected else ('Wrong database' if status.online else 'Offline') }}</span>
+  </div>
+
+  <div class="sysmap">
+    <div class="sys-node sys-web">
+      <span class="sys-icon">{{ icon.i('store', 22) }}</span>
+      <div><strong>Website</strong><small>Flask · storefront &amp; seller hub</small></div>
+      <span class="sys-port">:5000</span>
+    </div>
+
+    <div class="sys-link" aria-hidden="true">
+      <span class="sys-line"><i></i><i></i><i></i></span>
+      <span class="sys-link-label sys-on">REST · shipments &amp; payments</span>
+      <span class="sys-link-label sys-off">Not connected</span>
+    </div>
+
+    <div class="sys-node sys-api">
+      <span class="sys-icon">{{ icon.i('truck', 22) }}</span>
+      <div><strong>Payments &amp; Logistics API</strong><small>Node · Express</small></div>
+      <span class="sys-port">:{{ status.url.rsplit(':', 1)[-1] }}</span>
+      <span class="status-dot" data-int-dot data-state="{{ state }}" aria-hidden="true"></span>
+    </div>
+
+    <svg class="sys-wires" viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true">
+      <path class="wire wire-web" d="M16.5 0 C16.5 24, 40 16, 42 40" vector-effect="non-scaling-stroke"/>
+      <path class="wire wire-api" d="M83.5 0 C83.5 24, 60 16, 58 40" vector-effect="non-scaling-stroke"/>
+    </svg>
+
+    <div class="sys-node sys-db">
+      <span class="sys-icon">{{ icon.i('database', 22) }}</span>
+      <div><strong>Shared database</strong><small>rural_connect.db · SQLite {{ journal|upper }}</small></div>
+    </div>
+  </div>
+
+  <p class="sysmap-note">
+    Orders and products live in one SQLite file that both services open. The website hands shipment and payment
+    work to the Logistics API, and both write every change to a shared activity log that streams to your browser
+    instantly. If the API is offline, the website does that work itself — nothing ever stops.
+  </p>
+</section>
+
+<div class="int-stats">
+  <article class="int-stat">
+    <div class="kpi-top">
+      <span class="kpi-icon tone-green">{{ icon.i('server', 18) }}</span>
+      <span class="kpi-label">Logistics API</span>
+    </div>
+    <b class="int-value" data-int-state data-state="{{ state }}">{{ 'Connected' if status.connected else ('Wrong database' if status.online else 'Offline') }}</b>
+    <dl>
+      <div><dt>Latency</dt><dd data-int-latency>{{ (status.latency_ms ~ ' ms') if status.latency_ms is not none else '—' }}</dd></div>
+      <div><dt>Uptime</dt><dd data-int-uptime>—</dd></div>
+      <div><dt>Address</dt><dd class="mono">{{ api }}</dd></div>
+    </dl>
+  </article>
+
+  <article class="int-stat">
+    <div class="kpi-top">
+      <span class="kpi-icon tone-blue">{{ icon.i('database', 18) }}</span>
+      <span class="kpi-label">Shared database</span>
+    </div>
+    <b class="int-value" data-int-db>{{ 'Same file' if status.shared_db else ('Different file' if status.online else 'Website only') }}</b>
+    <dl>
+      <div><dt>File</dt><dd class="mono" title="{{ db_path }}">…/{{ db_path.split('/')[-2:]|join('/') }}</dd></div>
+      <div><dt>Mode</dt><dd>{{ journal|upper }} · safe for two services</dd></div>
+      <div><dt>Records</dt><dd>{{ counts.orders }} orders · {{ counts.products }} products</dd></div>
+    </dl>
+  </article>
+
+  <article class="int-stat">
+    <div class="kpi-top">
+      <span class="kpi-icon tone-gold">{{ icon.i('zap', 18) }}</span>
+      <span class="kpi-label">Live updates</span>
+    </div>
+    <b class="int-value" data-stream-label>Connecting…</b>
+    <dl>
+      <div><dt>Last API check</dt><dd data-int-checked>{{ status.checked_at }}</dd></div>
+      <div><dt>Fallback</dt><dd>Polling every 8 s</dd></div>
+      <div><dt>Delivery</dt><dd>Server-sent events</dd></div>
+    </dl>
+  </article>
+
+  <article class="int-stat">
+    <div class="kpi-top">
+      <span class="kpi-icon tone-teal">{{ icon.i('activity', 18) }}</span>
+      <span class="kpi-label">Activity today</span>
+    </div>
+    <b class="int-value">{{ counts.events_today }} events</b>
+    <dl>
+      <div><dt>Orders via API</dt><dd>{{ counts.api_orders }}</dd></div>
+      <div><dt>Handled by Node</dt><dd>{{ counts.node_events }} changes</dd></div>
+      <div><dt>Log</dt><dd><a class="small-link" href="#activity">See below {{ icon.i('arrow-right', 13) }}</a></dd></div>
+    </dl>
+  </article>
+</div>
+
+<div class="dash-grid two int-grid">
+  <section class="card">
+    <div class="card-head">
+      <div>
+        <p class="eyebrow subtle">Try it</p>
+        <h3>Simulate outside systems</h3>
+      </div>
+    </div>
+    <div class="try-list">
+      <form method="post" action="/integrations/test-order" class="try-item">
+        <span class="try-icon tone-blue">{{ icon.i('phone', 18) }}</span>
+        <div>
+          <strong>Order from a mobile app</strong>
+          <small>Places a real order through the Node API. Watch it land on the dashboard instantly.</small>
+        </div>
+        <button type="submit" class="small" data-needs-api>{{ icon.i('send', 14) }}Send</button>
+      </form>
+      <form method="post" action="/integrations/courier-update" class="try-item">
+        <span class="try-icon tone-gold">{{ icon.i('truck', 18) }}</span>
+        <div>
+          <strong>Courier tracking update</strong>
+          <small>Moves the oldest open shipment one step forward, the way a courier partner would.</small>
+        </div>
+        <button type="submit" class="small" data-needs-api>{{ icon.i('zap', 14) }}Push</button>
+      </form>
+    </div>
+    <p class="offline-hint">{{ icon.i('terminal', 16) }}<span>The API is offline. Start both services with <code>python3 start.py</code> — the website keeps working on its own meanwhile.</span></p>
+  </section>
+
+  {% set order_cmd %}curl -X POST {{ api }}/api/orders \
+  -H "Content-Type: application/json" \
+  -d '{"customer":"Meera","address":"Village Hub","productId":{{ sample_product_id }},"quantity":1,"paymentMethod":"UPI"}'{% endset %}
+  {% set ship_cmd %}curl -X PATCH {{ api }}/api/orders/{{ sample_order_id }}/shipment \
+  -H "Content-Type: application/json" \
+  -d '{"status":"Out for Delivery"}'{% endset %}
+  <section class="card">
+    <div class="card-head">
+      <div>
+        <p class="eyebrow subtle">Developers</p>
+        <h3>Call the API yourself</h3>
+      </div>
+    </div>
+    <div class="snippets">
+      {% for title, cmd in [('Check the connection', 'curl ' ~ api ~ '/api/health'), ('Place an order', order_cmd), ('Move a shipment', ship_cmd), ('List every order', 'curl ' ~ api ~ '/api/orders')] %}
+        <div class="snippet">
+          <div class="snippet-head">
+            <span>{{ title }}</span>
+            <button type="button" class="icon-btn sm" data-copy-snippet aria-label="Copy command" title="Copy command">{{ icon.i('copy', 14) }}</button>
+          </div>
+          <pre><code>{{ cmd }}</code></pre>
+        </div>
+      {% endfor %}
+    </div>
+  </section>
+</div>
+
+<section class="card table-card" id="activity">
+  <div class="card-head wrap">
+    <div>
+      <p class="eyebrow">Activity log</p>
+      <h2>Everything both services did</h2>
+    </div>
+    <div class="card-head-actions">
+      <div class="via-legend">
+        <span class="via via-web">Website</span>
+        <span class="via via-node">Website → Logistics API</span>
+        <span class="via via-api">API client</span>
+      </div>
+      {% if events %}
+        <form method="post" action="/activity/clear" class="clear-log-form"
+              data-confirm="Every entry in the shared activity log will be deleted. Orders, payments and products stay as they are."
+              data-confirm-title="Clear activity log?" data-confirm-yes="Clear log">
+          <input type="hidden" name="next" value="/integrations#activity">
+          <button type="submit" class="small danger">{{ icon.i('trash', 14) }}<span>Clear log</span></button>
+        </form>
+      {% endif %}
+    </div>
+  </div>
+  <div class="tablewrap">
+    <table class="event-table">
+      <thead>
+      <tr>
+        <th>Time</th>
+        <th>Event</th>
+        <th>Details</th>
+        <th>From</th>
+        <th>Handled by</th>
+        <th class="del-col"><span class="sr-only">Delete</span></th>
+      </tr>
+      </thead>
+      <tbody>
+      {% for e in events %}
+        {% set k = kinds.get(e.kind, ('•', e.kind)) %}
+        {% set via = 'api' if e.source == 'api' else ('node' if e.service == 'node' else 'web') %}
+        <tr>
+          <td class="order-id">{{ e.created_at[11:19] }}<small>{{ e.created_at[:10] }}</small></td>
+          <td><span class="event-kind">{{ k[0] }} {{ k[1] }}</span></td>
+          <td class="event-msg">{{ e.message }}{% if e.order_id and e.kind != 'order.deleted' %} <a class="small-link" href="/orders/manage?order_id={{ e.order_id }}">Track</a>{% endif %}</td>
+          <td><span class="via via-{{ via }}">{{ 'API client' if e.source == 'api' else 'Website' }}</span></td>
+          <td><span class="svc svc-{{ e.service }}">{{ icon.i('server' if e.service == 'node' else 'store', 13) }}{{ 'Node API' if e.service == 'node' else 'Flask' }}</span></td>
+          <td class="del-col"><button type="button" class="row-del" data-event-del="{{ e.id }}" aria-label="Delete entry" title="Delete entry">{{ icon.i('trash', 15) }}</button></td>
+        </tr>
+      {% endfor %}
+        <tr class="log-empty" {% if events %}hidden{% endif %}>
+          <td colspan="6" class="empty-state">
+            <span class="empty-art" aria-hidden="true">🔌</span>
+            No activity yet. Place an order in the shop or send a test order through the API.
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(() => {
+  document.querySelectorAll('[data-copy-snippet]').forEach((button) => button.addEventListener('click', async () => {
+    const text = button.closest('.snippet').querySelector('code').textContent;
+    try {
+      await navigator.clipboard.writeText(text);
+      RC.toast('Command copied', 'Paste it into Terminal to call the API.');
+    } catch (e) {
+      RC.toast('Copy not available', 'Select the command and copy it by hand.');
+    }
+  }));
+})();
+</script>
+{% endblock %}
