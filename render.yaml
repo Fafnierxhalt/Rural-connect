@@ -1,17 +1,22 @@
-# Render Blueprint (repo root). The app lives in the "RuralConnect for GitHub" folder, so rootDir points there.
-# In Render: New → Blueprint → pick this repo → Apply.
+# Render Blueprint — https://render.com/docs/blueprint-spec
+# One web service runs both the website and the API, because they share one SQLite file.
+# In Render: New → Blueprint → pick the repo → Apply. (Render finds this file and ./Dockerfile by default.)
 services:
   - type: web
     name: ruralconnect
     runtime: docker
-    rootDir: RuralConnect for GitHub
-    dockerfilePath: ./Dockerfile
-    dockerContext: .
     plan: free
     region: singapore
     healthCheckPath: /api/live
     envVars:
       - key: SECRET_KEY
         generateValue: true
-    # Free plan: the database resets on every deploy/restart/spin-down. For persistence, see the
-    # disk notes in "RuralConnect for GitHub/render.yaml" (needs the starter plan).
+    # On the free plan the database starts fresh (8 demo products) after every deploy, restart,
+    # or spin-down after 15 idle minutes. To keep orders, switch `plan` to starter and uncomment:
+    # disk:
+    #   name: ruralconnect-data
+    #   mountPath: /var/data
+    #   sizeGB: 1
+    # then add this under envVars:
+    #   - key: RURALCONNECT_DB
+    #     value: /var/data/rural_connect.db
