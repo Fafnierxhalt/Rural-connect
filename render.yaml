@@ -1,0 +1,17 @@
+# Render Blueprint (repo root). The app lives in the "RuralConnect for GitHub" folder, so rootDir points there.
+# In Render: New → Blueprint → pick this repo → Apply.
+services:
+  - type: web
+    name: ruralconnect
+    runtime: docker
+    rootDir: RuralConnect for GitHub
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    plan: free
+    region: singapore
+    healthCheckPath: /api/live
+    envVars:
+      - key: SECRET_KEY
+        generateValue: true
+    # Free plan: the database resets on every deploy/restart/spin-down. For persistence, see the
+    # disk notes in "RuralConnect for GitHub/render.yaml" (needs the starter plan).
