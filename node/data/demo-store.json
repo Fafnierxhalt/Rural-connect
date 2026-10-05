@@ -1,0 +1,23 @@
+{
+  "products": [
+    {
+      "id": 1,
+      "name": "Handmade Bamboo Basket",
+      "price": 450,
+      "stock": 18
+    },
+    {
+      "id": 2,
+      "name": "Organic Turmeric",
+      "price": 220,
+      "stock": 35
+    },
+    {
+      "id": 3,
+      "name": "Handwoven Cotton Bag",
+      "price": 350,
+      "stock": 15
+    }
+  ],
+  "orders": []
+}
