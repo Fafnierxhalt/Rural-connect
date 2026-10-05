@@ -1,0 +1,17 @@
+{
+  "name": "ruralconnect-demo",
+  "version": "1.0.0",
+  "description": "Node backend for a rural payments and logistics demo",
+  "main": "server.js",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "express": "^4.21.2"
+  }
+}

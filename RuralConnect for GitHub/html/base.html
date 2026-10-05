@@ -1,0 +1,804 @@
+{% import "_icons.html" as icon %}
+{% set path = request.path %}
+{% set store = path.startswith('/shop') or path.startswith('/checkout') or path.startswith('/track') %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>{% block title %}RuralConnect{% endblock %}</title>
+  <meta name="description" content="RuralConnect helps rural entrepreneurs sell products, receive payments, and manage deliveries with a simple digital workflow.">
+  <meta name="theme-color" content="#123e2d">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='24' fill='%231d5b43'/><text x='50' y='54' font-size='62' text-anchor='middle' dominant-baseline='middle'>🌾</text></svg>">
+  <script>
+    (() => {
+      try {
+        const t = localStorage.getItem('rc-theme');
+        if (t === 'dark' || t === 'light') document.documentElement.dataset.theme = t;
+        if (sessionStorage.getItem('rc-soft')) {
+          document.documentElement.classList.add('soft');   // live refresh: skip entrance animations
+          sessionStorage.removeItem('rc-soft');
+        }
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body class="{{ 'layout-store' if store else 'layout-app' }}" data-live-refresh="{% block live_refresh %}{% endblock %}" data-integration="checking">
+  <a class="skip-link" href="#main">Skip to content</a>
+
+{% macro language_picker() %}
+  <label class="language-picker" for="language-select">
+    {{ icon.i('globe', 16) }}
+    <span class="sr-only">Choose language</span>
+    <select id="language-select" aria-label="Choose language">
+      <option value="en">English</option>
+      <option value="hi">हिंदी</option>
+      <option value="mr">मराठी</option>
+    </select>
+  </label>
+{% endmacro %}
+
+{% macro theme_toggle() %}
+  <button type="button" class="icon-btn theme-toggle" data-theme-toggle aria-label="Toggle dark mode" title="Toggle dark mode">
+    <span class="theme-icon-light">{{ icon.i('moon') }}</span>
+    <span class="theme-icon-dark">{{ icon.i('sun') }}</span>
+  </button>
+{% endmacro %}
+
+{% macro flashes() %}
+  {% with messages = get_flashed_messages() %}
+    {% if messages %}
+      <div class="flash" role="status" aria-live="polite">
+        <span class="flash-icon">{{ icon.i('check-circle', 20) }}</span>
+        <div class="flash-messages">
+          {% for message in messages %}
+            <div>{{ message }}</div>
+          {% endfor %}
+        </div>
+        <button type="button" class="flash-close" aria-label="Dismiss">{{ icon.i('x', 16) }}</button>
+      </div>
+    {% endif %}
+  {% endwith %}
+{% endmacro %}
+
+{% if store %}
+  {# ───────────── Storefront layout ───────────── #}
+  <div class="announce">
+    <div class="container announce-inner">
+      <span>{{ icon.i('truck', 15) }} Tracked delivery to partner villages</span>
+      <span class="announce-sep" aria-hidden="true">•</span>
+      <span>{{ icon.i('wallet', 15) }} UPI · Card · Cash on Delivery</span>
+      <span class="announce-sep hide-sm" aria-hidden="true">•</span>
+      <span class="hide-sm">{{ icon.i('leaf', 15) }} Direct from rural makers</span>
+    </div>
+  </div>
+  <header class="store-header">
+    <div class="container store-nav">
+      <a href="/shop" class="brand" aria-label="RuralConnect shop home">
+        <span class="brand-mark" aria-hidden="true">🌾</span>
+        <span class="brand-text">RuralConnect<small>Marketplace</small></span>
+      </a>
+      <form class="store-search" action="/shop" method="get" role="search">
+        {{ icon.i('search', 18) }}
+        <input type="search" name="q" id="store-search" placeholder="Search baskets, spices, textiles…" autocomplete="off" aria-label="Search products" value="{{ request.args.get('q', '') if path.startswith('/shop') }}">
+        <kbd class="hide-sm">/</kbd>
+      </form>
+      <div class="store-actions">
+        <span class="deliver-chip hide-md">{{ icon.i('map-pin', 16) }}<span><small>Deliver to</small>Village Hub</span></span>
+        <a class="track-link {{ 'is-active' if path.startswith('/track') }}" href="/track">{{ icon.i('truck', 17) }}<span class="hide-sm">Track order</span></a>
+        {{ language_picker() }}
+        {{ theme_toggle() }}
+        <a class="button secondary small hide-sm" href="/">{{ icon.i('home', 16) }}<span>Dashboard</span></a>
+      </div>
+    </div>
+  </header>
+
+  <main id="main" class="container store-main">
+{% else %}
+  {# ───────────── Seller app layout ───────────── #}
+  <div class="app">
+    <aside class="sidebar" id="sidebar" aria-label="Seller navigation">
+      <div class="sidebar-top">
+        <a href="/" class="brand" aria-label="RuralConnect home">
+          <span class="brand-mark" aria-hidden="true">🌾</span>
+          <span class="brand-text">RuralConnect<small>Seller hub</small></span>
+        </a>
+        <button type="button" class="icon-btn sidebar-close" data-sidebar-close aria-label="Close menu">{{ icon.i('x') }}</button>
+      </div>
+
+      <nav class="side-nav" aria-label="Main navigation">
+        <p class="side-label">Manage</p>
+        <a href="/" class="{{ 'is-active' if path == '/' }}" {% if path == '/' %}aria-current="page"{% endif %}>{{ icon.i('home') }}<span>Dashboard</span></a>
+        <a href="/products" class="{{ 'is-active' if path.startswith('/products') }}" {% if path.startswith('/products') %}aria-current="page"{% endif %}>{{ icon.i('box') }}<span>Products</span></a>
+        <a href="/orders/manage" class="{{ 'is-active' if path.startswith('/orders') }}" {% if path.startswith('/orders') %}aria-current="page"{% endif %}>{{ icon.i('truck') }}<span>Order Control</span><span class="nav-count" data-live-count="active" hidden></span></a>
+        <p class="side-label">Sales channels</p>
+        <a href="/shop">{{ icon.i('store') }}<span>Customer Shop</span><span class="nav-ext">{{ icon.i('arrow-up-right', 14) }}</span></a>
+      </nav>
+
+      <div class="sidebar-foot">
+        <div class="sync-card">
+          <div class="sync-row">
+            <span class="live-dot" aria-hidden="true"></span>
+            <strong>Store online</strong>
+          </div>
+          <small class="muted" data-sync-label>Connecting…</small>
+        </div>
+        <div class="seller-card">
+          <span class="avatar" aria-hidden="true">MS</span>
+          <span><strong>Maharashtra Rural Seller</strong><small>Owner · Demo store</small></span>
+        </div>
+      </div>
+    </aside>
+    <div class="sidebar-scrim" data-sidebar-close></div>
+
+    <div class="app-main">
+      <header class="app-topbar">
+        <button type="button" class="icon-btn menu-btn" data-sidebar-open aria-label="Open menu">{{ icon.i('list') }}</button>
+        <button type="button" class="cmd-trigger" data-cmd-open>
+          {{ icon.i('search', 16) }}
+          <span>Search orders, products, pages…</span>
+          <kbd><span data-mod-key>⌘</span>K</kbd>
+        </button>
+        <div class="topbar-actions">
+          <span class="live-pill" title="Data refreshes automatically"><span class="live-dot" aria-hidden="true"></span>Live</span>
+          {{ language_picker() }}
+          {{ theme_toggle() }}
+          <div class="notif-wrap">
+            <button type="button" class="icon-btn bell" data-bell aria-label="Notifications" aria-expanded="false" aria-controls="notif">{{ icon.i('bell') }}<span class="bell-count" hidden></span></button>
+            <div class="notif" id="notif" role="dialog" aria-label="Notifications" hidden>
+              <div class="notif-head">
+                <strong>Notifications</strong>
+                <button type="button" class="small-link" data-notif-read>Mark all read</button>
+              </div>
+              <ul class="notif-list" id="notif-list"><li class="notif-empty">{{ icon.i('inbox', 22) }}<span>You're all caught up</span></li></ul>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <main id="main" class="app-content">
+{% endif %}
+        {% block flash_area %}{{ flashes() }}{% endblock %}
+        {% block content %}{% endblock %}
+      </main>
+{% if store %}
+  <footer class="store-footer">
+    <div class="container footer-grid">
+      <div>
+        <a href="/shop" class="brand">
+          <span class="brand-mark" aria-hidden="true">🌾</span>
+          <span class="brand-text">RuralConnect<small>Marketplace</small></span>
+        </a>
+        <p class="muted">Helping rural entrepreneurs sell, get paid and deliver — with one simple workflow.</p>
+      </div>
+      <div>
+        <h4>Shop</h4>
+        <a href="/shop">All products</a>
+        <a href="/shop#catalog">Available now</a>
+        <a href="/track">Track an order</a>
+      </div>
+      <div>
+        <h4>Sellers</h4>
+        <a href="/">Dashboard</a>
+        <a href="/products">Products</a>
+        <a href="/orders/manage">Order Control</a>
+      </div>
+      <div>
+        <h4>Payments</h4>
+        <div class="pay-marks">
+          <span>UPI</span><span>Card</span><span>COD</span>
+        </div>
+        <p class="tiny muted">Demo prototype — no real money is processed.</p>
+      </div>
+    </div>
+    <div class="container footer-base">
+      <span>© 2026 RuralConnect · Idea Lab prototype</span>
+      <span class="muted">Made for Maharashtra's village entrepreneurs</span>
+    </div>
+  </footer>
+
+{% else %}
+    </div>
+  </div>
+{% endif %}
+
+  {# Command palette #}
+  <div class="cmd" id="cmd" hidden>
+    <div class="cmd-scrim" data-cmd-close></div>
+    <div class="cmd-panel" role="dialog" aria-modal="true" aria-label="Quick search">
+      <div class="cmd-input">
+        {{ icon.i('search') }}
+        <input id="cmd-input" type="text" placeholder="Jump to a page, order or product…" autocomplete="off" aria-label="Search">
+        <kbd>Esc</kbd>
+      </div>
+      <ul class="cmd-list" id="cmd-list" role="listbox"></ul>
+      <div class="cmd-foot"><span><kbd>↑</kbd><kbd>↓</kbd> navigate</span><span><kbd>↵</kbd> open</span></div>
+    </div>
+  </div>
+
+  {# Confirm dialog for forms with data-confirm="message" (optional data-confirm-title, data-confirm-yes) #}
+  <div class="modal" id="confirm" hidden>
+    <div class="modal-scrim" data-modal-close></div>
+    <div class="modal-panel" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-text">
+      <span class="modal-icon">{{ icon.i('trash', 22) }}</span>
+      <h3 id="confirm-title">Are you sure?</h3>
+      <p class="muted" id="confirm-text"></p>
+      <div class="modal-actions">
+        <button type="button" class="button secondary" data-modal-close>Cancel</button>
+        <button type="button" class="button danger solid" id="confirm-yes">Delete</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toasts" id="toasts" aria-live="polite"></div>
+
+  <script>
+    const translations = {
+      hi: {
+        Dashboard: "डैशबोर्ड", Products: "उत्पाद", "Customer Shop": "ग्राहक दुकान", "Order Control": "ऑर्डर नियंत्रण", "Choose language": "भाषा चुनें",
+        Overview: "सारांश", "Business control center": "व्यवसाय नियंत्रण केंद्र", "Manage orders, stock, payments, and delivery updates in one place.": "ऑर्डर, स्टॉक, भुगतान और डिलीवरी अपडेट एक ही जगह संभालें।", "Open customer shop": "ग्राहक दुकान खोलें", "Manage products": "उत्पाद संभालें",
+        Today: "आज", "payments received": "प्राप्त भुगतान", Dispatch: "भेजे गए", "orders delivered": "डिलीवर किए गए ऑर्डर", "active listings": "सक्रिय सूची", "total requests": "कुल अनुरोध", "Paid Revenue": "प्राप्त आय", "paid orders": "भुगतान किए गए ऑर्डर", Delivered: "डिलीवर किए गए", "successful handovers": "सफल डिलीवरी",
+        Operations: "कार्य संचालन", "Order management": "ऑर्डर प्रबंधन", Order: "ऑर्डर", Customer: "ग्राहक", Product: "उत्पाद", Amount: "राशि", Payment: "भुगतान", Logistics: "लॉजिस्टिक्स", Action: "कार्य", "Create Shipment": "शिपमेंट बनाएं", "No orders yet. Use the customer shop to create one.": "अभी कोई ऑर्डर नहीं है। ऑर्डर बनाने के लिए ग्राहक दुकान का उपयोग करें।",
+        Catalog: "कैटलॉग", "Add and manage products with a fast, low-friction workflow.": "आसान तरीके से उत्पाद जोड़ें और संभालें।", "Add Product": "उत्पाद जोड़ें", "Product name": "उत्पाद का नाम", Price: "कीमत", Stock: "स्टॉक", Inventory: "इन्वेंटरी",
+        "Local marketplace": "स्थानीय बाज़ार", "Buy from nearby makers": "पास के कारीगरों से खरीदें", "Fresh products from rural entrepreneurs, ready for a simple and trusted checkout.": "ग्रामीण उद्यमियों के ताज़ा उत्पाद, आसान और भरोसेमंद खरीदारी के लिए तैयार।", "Ready to order": "ऑर्डर के लिए तैयार", "Stock is updated live": "स्टॉक तुरंत अपडेट होता है", "Browse products": "उत्पाद देखें", "Available now": "अभी उपलब्ध", "In stock": "स्टॉक में", "Local seller": "स्थानीय विक्रेता", "Fresh local item": "ताज़ा स्थानीय उत्पाद", "Carefully prepared and available for delivery from a nearby seller.": "पास के विक्रेता से डिलीवरी के लिए सावधानी से तैयार।", available: "उपलब्ध", "View & buy": "देखें और खरीदें", "No products are available right now.": "अभी कोई उत्पाद उपलब्ध नहीं है।",
+        Checkout: "चेकआउट", "Place an order": "ऑर्डर करें", "Fast checkout designed for real-world village commerce moments.": "गांव की रोज़मर्रा की खरीदारी के लिए तेज़ चेकआउट।", "Selected item": "चुना हुआ उत्पाद", "Customer name": "ग्राहक का नाम", "Delivery address": "डिलीवरी का पता", "Cash on Delivery": "डिलीवरी पर नकद भुगतान", "Place Order": "ऑर्डर करें", "UPI and Card are treated as paid, while COD remains pending until collection.": "UPI और कार्ड को भुगतान किया हुआ माना जाता है, जबकि COD संग्रह होने तक लंबित रहता है।", "Why it feels easy": "यह आसान क्यों है", "Low-friction form flow": "आसान फॉर्म", "Clear payment choices": "स्पष्ट भुगतान विकल्प", "Fast, familiar delivery steps": "तेज़ और आसान डिलीवरी प्रक्रिया", "Built for everyday business use": "रोज़मर्रा के व्यापार के लिए बनाया गया",
+        "Order tracking": "ऑर्डर ट्रैकिंग", "Track an order": "ऑर्डर ट्रैक करें", "Live logistics": "लाइव लॉजिस्टिक्स", "Vehicle tracking": "वाहन ट्रैकिंग", "GPS live": "GPS लाइव", "Tracking pending": "ट्रैकिंग लंबित", Route: "मार्ग", "Rural Market": "ग्रामीण बाज़ार", "Village Hub": "गांव केंद्र", "No active order selected": "कोई सक्रिय ऑर्डर नहीं चुना गया", Warehouse: "गोदाम", Orders: "ऑर्डर", "Live order status": "लाइव ऑर्डर स्थिति", Tracking: "ट्रैकिंग", Shipment: "शिपमेंट", Pending: "लंबित", Refresh: "रिफ्रेश", Delete: "हटाएं", "No active orders.": "कोई सक्रिय ऑर्डर नहीं है।",
+        Quantity: "मात्रा", Total: "कुल", "Order summary": "ऑर्डर सारांश", "Low stock": "कम स्टॉक", "Out of stock": "स्टॉक खत्म", "Instant confirmation": "तुरंत पुष्टि", "Pay when it arrives": "मिलने पर भुगतान करें", Dismiss: "बंद करें",
+        "Seller hub": "विक्रेता केंद्र", Manage: "प्रबंधन", "Sales channels": "बिक्री चैनल", "Store online": "स्टोर ऑनलाइन", Live: "लाइव", "Search orders, products, pages…": "ऑर्डर, उत्पाद, पेज खोजें…", Marketplace: "बाज़ार", "Deliver to": "डिलीवरी स्थान", "Revenue": "आय", "Fulfilment": "डिलीवरी प्रगति", "Payment mix": "भुगतान प्रकार", "Recent activity": "हाल की गतिविधि", "Top products": "शीर्ष उत्पाद", All: "सभी", "In transit": "रास्ते में", "Search": "खोजें", "Delivery rate": "डिलीवरी दर", "Inventory value": "इन्वेंटरी मूल्य", "Units in stock": "स्टॉक में इकाइयाँ", "Order details": "ऑर्डर विवरण", Timeline: "समयरेखा", Address: "पता", "How it works": "यह कैसे काम करता है", "Choose a product": "उत्पाद चुनें", "Pay your way": "अपने तरीके से भुगतान करें", "Track to your door": "दरवाज़े तक ट्रैक करें", "Secure checkout": "सुरक्षित चेकआउट", Delivery: "डिलीवरी", Free: "मुफ़्त", "View in shop": "दुकान में देखें", "Sort": "क्रम", Handicrafts: "हस्तशिल्प", Spices: "मसाले", Textiles: "कपड़ा", "Farm food": "खेत का भोजन", "Local goods": "स्थानीय सामान",
+        Connections: "कनेक्शन", Integrations: "इंटीग्रेशन", "Logistics API": "लॉजिस्टिक्स API", "Activity log": "गतिविधि लॉग",
+        "Track order": "ऑर्डर ट्रैक करें", "Track an order": "ऑर्डर ट्रैक करें", "Track your order": "अपना ऑर्डर ट्रैक करें", "Track another order": "दूसरा ऑर्डर ट्रैक करें", "Order confirmed": "ऑर्डर की पुष्टि हो गई", "Continue shopping": "खरीदारी जारी रखें", "Share tracking link": "ट्रैकिंग लिंक साझा करें", "Live updates": "लाइव अपडेट", Seller: "विक्रेता", "Delivery partner": "डिलीवरी पार्टनर",
+        Notifications: "सूचनाएं", "Mark all read": "सब पढ़ा हुआ करें", "You're all caught up": "कोई नई सूचना नहीं", "Open activity log": "गतिविधि लॉग खोलें", "Needs attention": "ध्यान देने योग्य", "Ready to ship": "भेजने के लिए तैयार", "Cash to collect": "वसूली जाने वाली नकदी", Restock: "स्टॉक भरें", "All caught up": "सब काम पूरा", "Export CSV": "CSV डाउनलोड करें", "Load sample orders": "नमूना ऑर्डर लोड करें", "New order": "नया ऑर्डर", "Edit product": "उत्पाद संपादित करें", "Save changes": "बदलाव सहेजें", Cancel: "रद्द करें", Previous: "पिछला", Next: "अगला",
+        "Order placed": "ऑर्डर दिया गया", "Shipment created": "शिपमेंट बनाया गया", Paid: "भुगतान हो गया", Shipped: "भेजा गया", "Out for Delivery": "डिलीवरी के लिए निकला", "Not Created": "नहीं बना", "Scan to pay": "भुगतान के लिए स्कैन करें", "Payment successful": "भुगतान सफल",
+        "Handmade by village artisans using traditional techniques.": "गांव के कारीगरों द्वारा पारंपरिक तरीकों से हाथ से बना।", "Sun-dried and ground in small batches for full flavour.": "पूरे स्वाद के लिए धूप में सुखाकर छोटे बैचों में पीसा गया।", "Woven on handlooms by local weaver families.": "स्थानीय बुनकर परिवारों द्वारा हथकरघे पर बुना गया।", "Fresh from nearby farms, packed with care.": "पास के खेतों से ताज़ा, ध्यान से पैक किया गया।",
+        "Good morning": "सुप्रभात", "Good afternoon": "नमस्कार", "Good evening": "शुभ संध्या", "Welcome back": "फिर से स्वागत है", "new order today": "आज नया ऑर्डर", "new orders today": "आज नए ऑर्डर", received: "प्राप्त", "waiting to ship": "भेजने के लिए बाकी", "Nothing waiting to ship": "भेजने के लिए कुछ बाकी नहीं", Ship: "भेजें", left: "बचे", task: "काम", tasks: "काम", "Action center": "कार्य केंद्र",
+        "Every paid order has shipped": "सभी भुगतान वाले ऑर्डर भेजे जा चुके हैं", "No cash waiting": "कोई नकद बकाया नहीं", "Stock levels look healthy": "स्टॉक ठीक है", "Order update": "ऑर्डर अपडेट", "Create order": "ऑर्डर बनाएं", "Delivery status": "डिलीवरी स्थिति", Track: "ट्रैक करें", "Tracking ID or order number": "ट्रैकिंग ID या ऑर्डर नंबर", "Ordered on this device": "इस डिवाइस से किए गए ऑर्डर",
+        "Processing card": "कार्ड प्रोसेस हो रहा है", "Waiting for payment": "भुगतान की प्रतीक्षा", "Confirming your order": "आपके ऑर्डर की पुष्टि हो रही है", "Contacting your bank": "आपके बैंक से संपर्क", "Verifying OTP": "OTP सत्यापित हो रहा है", "Reserving your items": "आपका सामान आरक्षित हो रहा है",
+        "Shipment stages": "शिपमेंट चरण", Clear: "साफ़ करें", "Clear log": "लॉग साफ़ करें", "Clear activity log?": "गतिविधि लॉग साफ़ करें?", "Delete entry": "प्रविष्टि हटाएं", "Are you sure?": "क्या आप निश्चित हैं?", "Delete order?": "ऑर्डर हटाएं?",
+        "Every entry in the shared activity log will be deleted. Orders, payments and products stay as they are.": "साझा गतिविधि लॉग की सभी प्रविष्टियाँ हट जाएंगी। ऑर्डर, भुगतान और उत्पाद जैसे हैं वैसे ही रहेंगे।", "No activity yet — new orders, payments and shipments appear here instantly.": "अभी कोई गतिविधि नहीं — नए ऑर्डर, भुगतान और शिपमेंट यहाँ तुरंत दिखेंगे।", "How customers pay": "ग्राहक कैसे भुगतान करते हैं", "What just happened": "अभी क्या हुआ", "Best sellers by revenue": "आय के अनुसार सबसे ज़्यादा बिकने वाले", "low stock": "कम स्टॉक", rate: "दर"
+      },
+      mr: {
+        Dashboard: "डॅशबोर्ड", Products: "उत्पादने", "Customer Shop": "ग्राहक दुकान", "Order Control": "ऑर्डर नियंत्रण", "Choose language": "भाषा निवडा",
+        Overview: "आढावा", "Business control center": "व्यवसाय नियंत्रण केंद्र", "Manage orders, stock, payments, and delivery updates in one place.": "ऑर्डर, स्टॉक, पेमेंट आणि डिलिव्हरी अपडेट्स एकाच ठिकाणी व्यवस्थापित करा।", "Open customer shop": "ग्राहक दुकान उघडा", "Manage products": "उत्पादने व्यवस्थापित करा",
+        Today: "आज", "payments received": "प्राप्त पेमेंट", Dispatch: "पाठवणी", "orders delivered": "वितरित ऑर्डर", "active listings": "सक्रिय सूची", "total requests": "एकूण विनंत्या", "Paid Revenue": "प्राप्त उत्पन्न", "paid orders": "पेड ऑर्डर", Delivered: "वितरित", "successful handovers": "यशस्वी सुपूर्दगी",
+        Operations: "कामकाज", "Order management": "ऑर्डर व्यवस्थापन", Order: "ऑर्डर", Customer: "ग्राहक", Product: "उत्पादन", Amount: "रक्कम", Payment: "पेमेंट", Logistics: "लॉजिस्टिक्स", Action: "कृती", "Create Shipment": "शिपमेंट तयार करा", "No orders yet. Use the customer shop to create one.": "अजून कोणतेही ऑर्डर नाहीत. ऑर्डर तयार करण्यासाठी ग्राहक दुकान वापरा।",
+        Catalog: "कॅटलॉग", "Add and manage products with a fast, low-friction workflow.": "सोप्या पद्धतीने उत्पादने जोडा आणि व्यवस्थापित करा।", "Add Product": "उत्पादन जोडा", "Product name": "उत्पादनाचे नाव", Price: "किंमत", Stock: "साठा", Inventory: "इन्व्हेंटरी",
+        "Local marketplace": "स्थानिक बाजारपेठ", "Buy from nearby makers": "जवळच्या कारागिरांकडून खरेदी करा", "Fresh products from rural entrepreneurs, ready for a simple and trusted checkout.": "ग्रामीण उद्योजकांची ताजी उत्पादने, सोप्या आणि विश्वासार्ह खरेदीसाठी तयार।", "Ready to order": "ऑर्डरसाठी तयार", "Stock is updated live": "साठा लगेच अपडेट होतो", "Browse products": "उत्पादने पहा", "Available now": "आत्ता उपलब्ध", "In stock": "साठ्यात उपलब्ध", "Local seller": "स्थानिक विक्रेता", "Fresh local item": "ताजी स्थानिक वस्तू", "Carefully prepared and available for delivery from a nearby seller.": "जवळच्या विक्रेत्याकडून डिलिव्हरीसाठी काळजीपूर्वक तयार केलेले।", available: "उपलब्ध", "View & buy": "पहा आणि खरेदी करा", "No products are available right now.": "सध्या कोणतीही उत्पादने उपलब्ध नाहीत।",
+        Checkout: "चेकआउट", "Place an order": "ऑर्डर द्या", "Fast checkout designed for real-world village commerce moments.": "गावातील रोजच्या खरेदीसाठी जलद चेकआउट।", "Selected item": "निवडलेली वस्तू", "Customer name": "ग्राहकाचे नाव", "Delivery address": "डिलिव्हरीचा पत्ता", "Cash on Delivery": "डिलिव्हरीवेळी रोख", "Place Order": "ऑर्डर द्या", "UPI and Card are treated as paid, while COD remains pending until collection.": "UPI आणि कार्ड पेमेंट केलेले मानले जातात, तर COD वसुलीपर्यंत प्रलंबित राहते।", "Why it feels easy": "हे सोपे का आहे", "Low-friction form flow": "सोपे फॉर्म", "Clear payment choices": "स्पष्ट पेमेंट पर्याय", "Fast, familiar delivery steps": "जलद आणि सोपी डिलिव्हरी प्रक्रिया", "Built for everyday business use": "दररोजच्या व्यवसायासाठी बनवलेले",
+        "Order tracking": "ऑर्डर ट्रॅकिंग", "Track an order": "ऑर्डर ट्रॅक करा", "Live logistics": "लाइव्ह लॉजिस्टिक्स", "Vehicle tracking": "वाहन ट्रॅकिंग", "GPS live": "GPS लाइव्ह", "Tracking pending": "ट्रॅकिंग प्रलंबित", Route: "मार्ग", "Rural Market": "ग्रामीण बाजार", "Village Hub": "गाव केंद्र", "No active order selected": "कोणताही सक्रिय ऑर्डर निवडलेला नाही", Warehouse: "गोदाम", Orders: "ऑर्डर", "Live order status": "लाइव्ह ऑर्डर स्थिती", Tracking: "ट्रॅकिंग", Shipment: "शिपमेंट", Pending: "प्रलंबित", Refresh: "रिफ्रेश", Delete: "हटवा", "No active orders.": "कोणतेही सक्रिय ऑर्डर नाहीत।",
+        Quantity: "संख्या", Total: "एकूण", "Order summary": "ऑर्डर सारांश", "Low stock": "कमी साठा", "Out of stock": "साठा संपला", "Instant confirmation": "त्वरित पुष्टी", "Pay when it arrives": "मिळाल्यावर पैसे द्या", Dismiss: "बंद करा",
+        "Seller hub": "विक्रेता केंद्र", Manage: "व्यवस्थापन", "Sales channels": "विक्री चॅनेल", "Store online": "स्टोअर ऑनलाइन", Live: "लाइव्ह", "Search orders, products, pages…": "ऑर्डर, उत्पादने, पेज शोधा…", Marketplace: "बाजारपेठ", "Deliver to": "डिलिव्हरी ठिकाण", "Revenue": "उत्पन्न", "Fulfilment": "डिलिव्हरी प्रगती", "Payment mix": "पेमेंट प्रकार", "Recent activity": "अलीकडील हालचाल", "Top products": "प्रमुख उत्पादने", All: "सर्व", "In transit": "मार्गावर", "Search": "शोधा", "Delivery rate": "डिलिव्हरी दर", "Inventory value": "इन्व्हेंटरी मूल्य", "Units in stock": "साठ्यातील नग", "Order details": "ऑर्डर तपशील", Timeline: "कालरेषा", Address: "पत्ता", "How it works": "हे कसे काम करते", "Choose a product": "उत्पादन निवडा", "Pay your way": "तुमच्या पद्धतीने पैसे द्या", "Track to your door": "दारापर्यंत ट्रॅक करा", "Secure checkout": "सुरक्षित चेकआउट", Delivery: "डिलिव्हरी", Free: "मोफत", "View in shop": "दुकानात पहा", "Sort": "क्रम", Handicrafts: "हस्तकला", Spices: "मसाले", Textiles: "कापड", "Farm food": "शेतीचे अन्न", "Local goods": "स्थानिक वस्तू",
+        Connections: "जोडण्या", Integrations: "इंटिग्रेशन", "Logistics API": "लॉजिस्टिक्स API", "Activity log": "हालचाल नोंद",
+        "Track order": "ऑर्डर ट्रॅक करा", "Track an order": "ऑर्डर ट्रॅक करा", "Track your order": "तुमचा ऑर्डर ट्रॅक करा", "Track another order": "दुसरा ऑर्डर ट्रॅक करा", "Order confirmed": "ऑर्डर निश्चित झाला", "Continue shopping": "खरेदी सुरू ठेवा", "Share tracking link": "ट्रॅकिंग लिंक शेअर करा", "Live updates": "लाइव्ह अपडेट्स", Seller: "विक्रेता", "Delivery partner": "डिलिव्हरी भागीदार",
+        Notifications: "सूचना", "Mark all read": "सर्व वाचले म्हणून खूण करा", "You're all caught up": "नवीन सूचना नाहीत", "Open activity log": "हालचाल नोंद उघडा", "Needs attention": "लक्ष देणे आवश्यक", "Ready to ship": "पाठवण्यास तयार", "Cash to collect": "वसूल करायची रोकड", Restock: "साठा भरा", "All caught up": "सर्व काम पूर्ण", "Export CSV": "CSV डाउनलोड करा", "Load sample orders": "नमुना ऑर्डर लोड करा", "New order": "नवीन ऑर्डर", "Edit product": "उत्पादन संपादित करा", "Save changes": "बदल जतन करा", Cancel: "रद्द करा", Previous: "मागील", Next: "पुढील",
+        "Order placed": "ऑर्डर दिला", "Shipment created": "शिपमेंट तयार झाले", Paid: "पेड", Shipped: "पाठवले", "Out for Delivery": "डिलिव्हरीसाठी निघाले", "Not Created": "तयार नाही", "Scan to pay": "पैसे देण्यासाठी स्कॅन करा", "Payment successful": "पेमेंट यशस्वी",
+        "Handmade by village artisans using traditional techniques.": "गावातील कारागिरांनी पारंपरिक पद्धतीने हाताने बनवलेले।", "Sun-dried and ground in small batches for full flavour.": "पूर्ण चवीसाठी उन्हात वाळवून लहान बॅचमध्ये दळलेले।", "Woven on handlooms by local weaver families.": "स्थानिक विणकर कुटुंबांनी हातमागावर विणलेले।", "Fresh from nearby farms, packed with care.": "जवळच्या शेतांमधून ताजे, काळजीपूर्वक पॅक केलेले।",
+        "Good morning": "सुप्रभात", "Good afternoon": "नमस्कार", "Good evening": "शुभ संध्याकाळ", "Welcome back": "पुन्हा स्वागत आहे", "new order today": "आज नवीन ऑर्डर", "new orders today": "आज नवीन ऑर्डर", received: "प्राप्त", "waiting to ship": "पाठवणे बाकी", "Nothing waiting to ship": "पाठवण्यासाठी काही बाकी नाही", Ship: "पाठवा", left: "शिल्लक", task: "काम", tasks: "कामे", "Action center": "कृती केंद्र",
+        "Every paid order has shipped": "सर्व पेड ऑर्डर पाठवले आहेत", "No cash waiting": "रोकड बाकी नाही", "Stock levels look healthy": "साठा पुरेसा आहे", "Order update": "ऑर्डर अपडेट", "Create order": "ऑर्डर तयार करा", "Delivery status": "डिलिव्हरी स्थिती", Track: "ट्रॅक करा", "Tracking ID or order number": "ट्रॅकिंग ID किंवा ऑर्डर क्रमांक", "Ordered on this device": "या डिव्हाइसवरून दिलेले ऑर्डर",
+        "Processing card": "कार्ड प्रक्रिया सुरू", "Waiting for payment": "पेमेंटची प्रतीक्षा", "Confirming your order": "तुमचा ऑर्डर निश्चित होत आहे", "Contacting your bank": "तुमच्या बँकेशी संपर्क", "Verifying OTP": "OTP तपासत आहे", "Reserving your items": "तुमच्या वस्तू राखून ठेवत आहे",
+        "Shipment stages": "शिपमेंट टप्पे", Clear: "साफ करा", "Clear log": "नोंद साफ करा", "Clear activity log?": "हालचाल नोंद साफ करायची?", "Delete entry": "नोंद हटवा", "Are you sure?": "तुम्हाला खात्री आहे का?", "Delete order?": "ऑर्डर हटवायचा?",
+        "Every entry in the shared activity log will be deleted. Orders, payments and products stay as they are.": "सामायिक हालचाल नोंदीतील सर्व नोंदी हटवल्या जातील. ऑर्डर, पेमेंट आणि उत्पादने जशीच्या तशी राहतील।", "No activity yet — new orders, payments and shipments appear here instantly.": "अजून कोणतीही हालचाल नाही — नवीन ऑर्डर, पेमेंट आणि शिपमेंट येथे लगेच दिसतील।", "How customers pay": "ग्राहक कसे पैसे देतात", "What just happened": "आत्ताच काय झाले", "Best sellers by revenue": "उत्पन्नानुसार सर्वाधिक विक्री", "low stock": "कमी साठा", rate: "दर"
+      }
+    };
+
+    const languageSelect = document.querySelector('#language-select');
+    const languageNames = { en: 'Choose language', hi: 'हिंदी', mr: 'मराठी' };
+    function translatePage(language) {
+      const dictionary = translations[language] || {};
+      document.documentElement.lang = language;
+      document.querySelectorAll('body *:not(script):not(style)').forEach((element) => {
+        element.childNodes.forEach((node) => {
+          if (node.nodeType !== Node.TEXT_NODE) return;
+          const source = node.textContent.trim();
+          if (source && dictionary[source]) node.textContent = node.textContent.replace(source, dictionary[source]);
+        });
+        if (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement) {
+          if (dictionary[element.placeholder]) element.placeholder = dictionary[element.placeholder];
+        }
+      });
+      languageSelect.setAttribute('aria-label', languageNames[language]);
+      try { localStorage.setItem('ruralconnect-language', language); } catch (e) {}
+    }
+    let savedLanguage = 'en';
+    try { savedLanguage = localStorage.getItem('ruralconnect-language') || 'en'; } catch (e) {}
+    languageSelect.value = savedLanguage;
+    languageSelect.addEventListener('change', (event) => {
+      try { localStorage.setItem('ruralconnect-language', event.target.value); } catch (e) {}
+      window.location.reload();
+    });
+    if (savedLanguage !== 'en') translatePage(savedLanguage);
+
+    /* ── Shared helpers ── */
+    const RC = window.RC = {
+      lang: savedLanguage,
+      t: (s) => (translations[savedLanguage] || {})[s] || s,   // translate text that scripts render later
+      money: (n) => '₹' + Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+      esc: (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])),
+      reduced: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+      countUp(el, to, format) {
+        const from = parseFloat(el.dataset.value || '0') || 0;
+        el.dataset.value = to;
+        if (RC.reduced || from === to) { el.textContent = format(to); return; }
+        const start = performance.now(), dur = 700;
+        const step = (now) => {
+          const t = Math.min((now - start) / dur, 1), e = 1 - Math.pow(1 - t, 3);
+          el.textContent = format(from + (to - from) * e);
+          if (t < 1) requestAnimationFrame(step);
+        };
+        requestAnimationFrame(step);
+      },
+      toast(title, body, action) {
+        const wrap = document.querySelector('#toasts');
+        const t = document.createElement('div');
+        t.className = 'toast';
+        t.innerHTML = `<span class="live-dot"></span><div><strong>${RC.esc(title)}</strong>${body ? `<p>${RC.esc(body)}</p>` : ''}</div>`;
+        if (action) {
+          const b = document.createElement('button');
+          b.type = 'button'; b.className = 'button small'; b.textContent = action.label;
+          b.addEventListener('click', action.run);
+          t.appendChild(b);
+        }
+        const close = document.createElement('button');
+        close.type = 'button'; close.className = 'toast-close'; close.setAttribute('aria-label', 'Dismiss'); close.textContent = '×';
+        close.addEventListener('click', () => dismiss());
+        t.appendChild(close);
+        wrap.appendChild(t);
+        const dismiss = () => { t.classList.add('is-hiding'); setTimeout(() => t.remove(), 250); };
+        setTimeout(dismiss, 9000);
+      },
+      /* Client-side paging for long tables. set(rows) takes the rows that pass the current filter. */
+      pager(mount, per = 10) {
+        let rows = [], page = 1;
+        const btn = (p, label, attrs = '', cls = '') => `<button type="button" class="pager-btn ${cls}" data-p="${p}" ${attrs}>${label}</button>`;
+        function render() {
+          const pages = Math.max(1, Math.ceil(rows.length / per));
+          page = Math.min(Math.max(page, 1), pages);
+          rows.forEach((r, i) => { r.hidden = Math.floor(i / per) + 1 !== page; });
+          mount.hidden = pages < 2;
+          if (pages < 2) return;
+          const nums = [];
+          for (let p = 1; p <= pages; p++) {
+            if (p === 1 || p === pages || Math.abs(p - page) <= 1) nums.push(p);
+            else if (nums[nums.length - 1] !== '…') nums.push('…');
+          }
+          mount.innerHTML = `<span class="pager-info">${(page - 1) * per + 1}–${Math.min(page * per, rows.length)} / ${rows.length}</span>
+            <div class="pager-btns">
+              ${btn(page - 1, `{{ icon.i('chevron-left', 16) }}`, `aria-label="${RC.t('Previous')}" ${page === 1 ? 'disabled' : ''}`)}
+              ${nums.map((p) => p === '…' ? '<span class="pager-gap">…</span>' : btn(p, p, p === page ? 'aria-current="page"' : '', p === page ? 'is-active' : '')).join('')}
+              ${btn(page + 1, `{{ icon.i('chevron-right', 16) }}`, `aria-label="${RC.t('Next')}" ${page === pages ? 'disabled' : ''}`)}
+            </div>`;
+        }
+        mount.addEventListener('click', (e) => {
+          const b = e.target.closest('[data-p]');
+          if (!b || b.disabled) return;
+          page = Number(b.dataset.p); render();
+          mount.closest('.card')?.scrollIntoView({ block: 'nearest', behavior: RC.reduced ? 'auto' : 'smooth' });
+        });
+        return {
+          set(list) { rows = list; page = 1; render(); },
+          goTo(row) { const i = rows.indexOf(row); if (i >= 0) { page = Math.floor(i / per) + 1; render(); } },
+          get page() { return page; },
+        };
+      },
+    };
+
+    /* ── Drawers: [data-drawer-open="drawer-id"] opens, [data-drawer-close] closes ── */
+    RC.openDrawer = (drawer, opener) => {
+      drawer.hidden = false;
+      requestAnimationFrame(() => drawer.classList.add('is-open'));
+      drawer.dispatchEvent(new CustomEvent('rc:drawer-open', { detail: { opener } }));
+      setTimeout(() => drawer.querySelector('[data-autofocus], input:not([type=hidden]), select, textarea')?.focus(), 120);
+    };
+    RC.closeDrawer = (drawer) => {
+      drawer.classList.remove('is-open');
+      setTimeout(() => { drawer.hidden = true; }, 260);
+    };
+    document.addEventListener('click', (e) => {
+      const opener = e.target.closest('[data-drawer-open]');
+      const drawer = opener && document.getElementById(opener.dataset.drawerOpen);
+      if (drawer) { e.preventDefault(); RC.openDrawer(drawer, opener); return; }
+      const closer = e.target.closest('[data-drawer-close]');
+      if (closer) RC.closeDrawer(closer.closest('.drawer'));
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') document.querySelectorAll('.drawer.is-open').forEach(RC.closeDrawer);
+    });
+
+    /* ── Confirm dialog: <form data-confirm="Message" data-confirm-title="…" data-confirm-yes="…"> ── */
+    (() => {
+      const modal = document.querySelector('#confirm');
+      const yes = modal.querySelector('#confirm-yes');
+      let pending = null;
+      const close = () => { modal.hidden = true; pending = null; };
+      document.addEventListener('submit', (e) => {
+        const form = e.target;
+        if (!form.matches('form[data-confirm]') || form.dataset.confirmed) return;
+        e.preventDefault();
+        pending = form;
+        modal.querySelector('#confirm-title').textContent = RC.t(form.dataset.confirmTitle || 'Are you sure?');
+        modal.querySelector('#confirm-text').textContent = RC.t(form.dataset.confirm);
+        yes.textContent = RC.t(form.dataset.confirmYes || 'Delete');
+        modal.hidden = false;
+        yes.focus();
+      }, true);   // capture phase: runs before the submit spinner
+      modal.querySelectorAll('[data-modal-close]').forEach((b) => b.addEventListener('click', close));
+      document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !modal.hidden) close(); });
+      yes.addEventListener('click', () => {
+        if (!pending) return;
+        const form = pending;
+        form.dataset.confirmed = 'true';
+        close();
+        form.querySelector('button[type="submit"]')?.classList.add('is-loading');
+        form.submit();
+      });
+      window.addEventListener('pageshow', () => document.querySelectorAll('form[data-confirmed]').forEach((f) => delete f.dataset.confirmed));
+    })();
+
+    /* ── Activity log: [data-event-del="id"] deletes one entry in place ── */
+    document.addEventListener('click', async (e) => {
+      const b = e.target.closest('[data-event-del]');
+      if (!b || b.disabled) return;
+      const row = b.closest('li, tr');
+      b.disabled = true;
+      try {
+        const res = await fetch(`/activity/${b.dataset.eventDel}/delete`, { method: 'POST', headers: { Accept: 'application/json' } });
+        if (!res.ok && res.status !== 404) throw new Error(res.status);
+      } catch (err) {
+        b.disabled = false;
+        RC.toast('Could not delete', 'Please try again.');
+        return;
+      }
+      const list = row.parentElement;
+      row.classList.add('is-removing');
+      setTimeout(() => {
+        row.remove();
+        const empty = list.querySelector('.log-empty');
+        if (empty && !list.querySelector('[data-event-del]')) empty.hidden = false;
+        if (RC.poll) RC.poll();
+      }, 220);
+    });
+
+    /* ── Copy buttons: [data-copy="text"] ── */
+    document.addEventListener('click', async (e) => {
+      const b = e.target.closest('[data-copy]');
+      if (!b) return;
+      try { await navigator.clipboard.writeText(b.dataset.copy); RC.toast(b.dataset.copyLabel || 'Copied', b.dataset.copy); }
+      catch (err) { RC.toast('Copy not available', b.dataset.copy); }
+    });
+
+    /* ── Route map: after a live refresh, drive the truck on from where it was instead of from the warehouse ── */
+    (() => {
+      const map = document.querySelector('.map-box[data-order]');
+      const motion = document.querySelector('#truck-motion');
+      if (!map || !motion) return;
+      const progress = Number(map.dataset.progress);
+      let previous = null;
+      try { previous = JSON.parse(sessionStorage.getItem('rc-truck') || 'null'); } catch (e) {}
+      if (previous && previous.order === map.dataset.order && previous.progress !== progress && motion.beginElement) {
+        motion.setAttribute('keyPoints', `${previous.progress};${progress}`);
+        motion.beginElement();
+      }
+      try { sessionStorage.setItem('rc-truck', JSON.stringify({ order: map.dataset.order, progress })); } catch (e) {}
+    })();
+
+    /* ── Theme ── */
+    document.querySelectorAll('[data-theme-toggle]').forEach((btn) => btn.addEventListener('click', () => {
+      const root = document.documentElement;
+      const isDark = root.dataset.theme ? root.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+      root.dataset.theme = isDark ? 'light' : 'dark';
+      try { localStorage.setItem('rc-theme', root.dataset.theme); } catch (e) {}
+      document.dispatchEvent(new CustomEvent('rc:theme'));
+    }));
+
+    /* ── Flash: dismiss + auto-hide ── */
+    const flash = document.querySelector('.flash');
+    if (flash) {
+      const hideFlash = () => { flash.classList.add('is-hiding'); setTimeout(() => flash.remove(), 300); };
+      flash.querySelector('.flash-close').addEventListener('click', hideFlash);
+      setTimeout(hideFlash, 6000);
+    }
+
+    /* ── Spinner on submit + block double submits ── */
+    document.addEventListener('submit', (event) => {
+      const form = event.target;
+      if (event.defaultPrevented || form.method.toLowerCase() !== 'post') return;
+      if (form.dataset.submitting) { event.preventDefault(); return; }
+      form.dataset.submitting = 'true';
+      const button = event.submitter || form.querySelector('button[type="submit"]');
+      if (button) button.classList.add('is-loading');
+    });
+    window.addEventListener('pageshow', () => {
+      document.querySelectorAll('form[data-submitting]').forEach((form) => delete form.dataset.submitting);
+      document.querySelectorAll('.is-loading').forEach((button) => button.classList.remove('is-loading'));
+    });
+
+    /* ── Mobile sidebar ── */
+    document.querySelectorAll('[data-sidebar-open]').forEach((b) => b.addEventListener('click', () => document.body.classList.add('nav-open')));
+    document.querySelectorAll('[data-sidebar-close]').forEach((b) => b.addEventListener('click', () => document.body.classList.remove('nav-open')));
+
+    /* ── Live sync: event stream from the server + /api/live snapshots ── */
+    (() => {
+      const syncLabel = document.querySelector('[data-sync-label]');
+      const isStore = document.body.classList.contains('layout-store');
+      const refreshScope = document.body.dataset.liveRefresh || '';
+      const RELEVANT = {
+        orders: /^(order|payment|shipment)\./,
+        products: /^(product|catalog|order)\./,
+        events: /./,
+      };
+      const KINDS = {
+        'order.created': ['🛒', 'New order', 'blue'],
+        'order.deleted': ['🗑️', 'Order deleted', 'grey'],
+        'payment.updated': ['💳', 'Payment updated', 'green'],
+        'payment.collected': ['💵', 'Cash collected', 'green'],
+        'shipment.created': ['📦', 'Shipment created', 'blue'],
+        'shipment.updated': ['🚚', 'Shipment update', 'gold'],
+        'product.created': ['🧺', 'Product added', 'teal'],
+        'product.updated': ['✏️', 'Product updated', 'teal'],
+        'product.deleted': ['🗑️', 'Product removed', 'grey'],
+        'catalog.reset': ['♻️', 'Catalog restored', 'teal'],
+        'catalog.imported': ['📥', 'Data imported', 'teal'],
+      };
+      let lastAt = null, lastEventId = null, streamOpen = false, polling = false, pollAgain = false, reloadTimer = null;
+
+      RC.eventMeta = (e) => {
+        const [icon, title, tone] = KINDS[e.kind] || ['•', 'Update', 'grey'];
+        const via = e.source === 'api' ? 'API client' : 'Website';
+        return { icon, title, tone, via };
+      };
+      RC.timeAgo = (stamp) => {
+        const then = new Date(String(stamp).replace(' ', 'T'));
+        const s = Math.round((Date.now() - then.getTime()) / 1000);
+        if (Number.isNaN(s)) return stamp;
+        if (s < 45) return 'just now';
+        if (s < 3600) return `${Math.round(s / 60)} min ago`;
+        if (s < 86400) return `${Math.round(s / 3600)} h ago`;
+        return then.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+      };
+
+      // Toasts carried across a soft refresh.
+      try {
+        const carried = JSON.parse(sessionStorage.getItem('rc-toasts') || '[]');
+        sessionStorage.removeItem('rc-toasts');
+        carried.forEach((n) => RC.toast(n.title, n.body));
+      } catch (e) {}
+
+      function canReloadNow() {
+        if (document.hidden) return false;
+        if (document.activeElement && document.activeElement.matches('input, textarea, select')) return false;
+        if (document.body.classList.contains('nav-open')) return false;
+        if (document.querySelector('#cmd:not([hidden]), .drawer:not([hidden]), .modal:not([hidden]), .notif:not([hidden]), .pay-sim:not([hidden])')) return false;
+        return !(typeof RC.busy === 'function' && RC.busy());
+      }
+
+      function softReload(notes) {
+        try {
+          sessionStorage.setItem('rc-soft', '1');
+          sessionStorage.setItem('rc-toasts', JSON.stringify(notes || []));
+        } catch (e) {}
+        location.reload();
+      }
+
+      function announce(data) {
+        const latest = data.latest_event_id || 0;
+        if (lastEventId === null || latest < lastEventId) { lastEventId = latest; return; }
+        if (latest === lastEventId) return;
+        const fresh = (data.events || []).filter((e) => e.id > lastEventId).reverse();
+        lastEventId = latest;
+        if (!fresh.length || isStore) return;
+
+        const notes = fresh.slice(-3).map((e) => ({
+          title: RC.eventMeta(e).title + (e.source === 'api' ? ' · via API' : ''),
+          body: e.message,
+        }));
+        const pattern = RELEVANT[refreshScope];
+        if (pattern && fresh.some((e) => pattern.test(e.kind))) {
+          // This page shows server-rendered data that just changed: refresh it quietly when the user isn't mid-task.
+          clearTimeout(reloadTimer);
+          reloadTimer = setTimeout(() => {
+            if (canReloadNow()) return softReload(notes);
+            notes.forEach((n, i) => RC.toast(n.title, n.body,
+              i === notes.length - 1 ? { label: 'Refresh view', run: () => softReload([]) } : null));
+          }, 350);
+          return;
+        }
+        notes.forEach((n) => RC.toast(n.title, n.body));
+      }
+
+      function applyIntegration(info) {
+        if (!info) return;
+        const state = info.connected ? 'online' : (info.online ? 'warn' : 'offline');
+        const label = info.connected ? `Connected · ${info.latency_ms} ms`
+          : (info.online ? 'Using a different database' : 'Offline · website runs locally');
+        document.body.dataset.integration = state;
+        document.querySelectorAll('[data-int-dot]').forEach((el) => { el.dataset.state = state; });
+        document.querySelectorAll('[data-int-label]').forEach((el) => { el.textContent = label; });
+        document.querySelectorAll('[data-int-state]').forEach((el) => {
+          el.textContent = info.connected ? 'Connected' : (info.online ? 'Wrong database' : 'Offline');
+          el.dataset.state = state;
+        });
+        document.querySelectorAll('[data-int-latency]').forEach((el) => { el.textContent = info.latency_ms != null ? `${info.latency_ms} ms` : '—'; });
+        document.querySelectorAll('[data-int-checked]').forEach((el) => { el.textContent = info.checked_at || '—'; });
+        document.querySelectorAll('[data-int-db]').forEach((el) => {
+          el.textContent = info.shared_db ? 'Same file' : (info.online ? 'Different file' : 'Website only');
+        });
+        document.querySelectorAll('[data-int-uptime]').forEach((el) => {
+          const u = info.uptime_s;
+          el.textContent = u == null ? '—' : (u < 60 ? `${u}s` : u < 3600 ? `${Math.floor(u / 60)} min` : `${Math.floor(u / 3600)} h ${Math.floor((u % 3600) / 60)} min`);
+        });
+      }
+
+      function setStreamState() {
+        document.body.dataset.stream = streamOpen ? 'live' : 'polling';
+        document.querySelectorAll('[data-stream-label]').forEach((el) => {
+          el.textContent = streamOpen ? 'Instant · event stream' : 'Polling every 8 s';
+        });
+      }
+
+      /* Notifications: the latest shared-log events, with an unread count on the bell */
+      const bell = document.querySelector('[data-bell]');
+      const notif = document.querySelector('#notif');
+      const notifList = document.querySelector('#notif-list');
+      const bellCount = document.querySelector('.bell-count');
+      let seen = null, latestSeenable = 0, events = [];
+      try { const raw = localStorage.getItem('rc-seen-event'); seen = raw === null ? null : Number(raw); } catch (e) {}
+      const saveSeen = () => { try { localStorage.setItem('rc-seen-event', String(seen)); } catch (e) {} };
+
+      function renderNotifs(data, force) {
+        if (!notifList) return;
+        events = (data.events || []).slice(0, 12);
+        latestSeenable = data.latest_event_id || 0;
+        if (seen === null || seen > latestSeenable) { seen = latestSeenable; saveSeen(); }   // first visit, or the database was reset
+        const unread = (data.events || []).filter((e) => e.id > seen).length;
+        bellCount.hidden = !unread;
+        bellCount.textContent = unread > 9 ? '9+' : unread;
+        bell.setAttribute('aria-label', unread ? `${RC.t('Notifications')} (${unread})` : RC.t('Notifications'));
+        if (!notif.hidden && !force) return;   // keep the open list steady; it refreshes when reopened
+        notifList.innerHTML = events.length ? events.map((e) => {
+          const m = RC.eventMeta(e);
+          const href = e.order_id && e.kind !== 'order.deleted' ? `/orders/manage?order_id=${e.order_id}`
+            : (e.product_id ? '/products' : '/#activity-card');
+          return `<li class="${e.id > seen ? 'is-unread' : ''}"><a href="${href}">
+            <span class="feed-icon tone-${m.tone}">${m.icon}</span>
+            <span class="notif-body"><strong>${RC.esc(RC.t(m.title))}</strong><small>${RC.esc(e.message)}</small>
+            <em>${RC.esc(RC.timeAgo(e.created_at))} · ${RC.esc(m.via)}</em></span></a></li>`;
+        }).join('') : `<li class="notif-empty">{{ icon.i('inbox', 22) }}<span>${RC.t("You're all caught up")}</span></li>`;
+      }
+
+      function markRead() {
+        seen = latestSeenable; saveSeen();
+        bellCount.hidden = true;
+      }
+      function toggleNotifs(open) {
+        if (!notif) return;
+        if (open && RC.live) renderNotifs(RC.live, true);
+        notif.hidden = !open;
+        bell.setAttribute('aria-expanded', String(open));
+        if (open) markRead();
+        else if (RC.live) renderNotifs(RC.live);
+      }
+      bell?.addEventListener('click', (e) => { e.stopPropagation(); toggleNotifs(notif.hidden); });
+      document.querySelector('[data-notif-read]')?.addEventListener('click', () => {
+        markRead(); notifList.querySelectorAll('.is-unread').forEach((li) => li.classList.remove('is-unread'));
+      });
+      document.addEventListener('click', (e) => { if (notif && !notif.hidden && !e.target.closest('.notif-wrap')) toggleNotifs(false); });
+      document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && notif && !notif.hidden) { toggleNotifs(false); bell.focus(); } });
+
+      function apply(data) {
+        document.querySelectorAll('[data-live]').forEach((el) => {
+          const key = el.dataset.live;
+          const v = Number(data.stats[key] || 0);
+          RC.countUp(el, v, el.dataset.format === 'money' ? RC.money : (n) => Math.round(n).toLocaleString('en-IN'));
+        });
+        const active = data.orders.filter((o) => o.shipment_status !== 'Delivered').length;
+        document.querySelectorAll('[data-live-count="active"]').forEach((el) => { el.textContent = active; el.hidden = active === 0; });
+        applyIntegration(data.integration);
+        renderNotifs(data);
+        document.dispatchEvent(new CustomEvent('rc:live', { detail: data }));
+      }
+
+      async function poll() {
+        if (polling) { pollAgain = true; return; }
+        polling = true;
+        try {
+          const res = await fetch('/api/live', { cache: 'no-store' });
+          if (!res.ok) throw new Error(res.status);
+          const data = await res.json();
+          lastAt = Date.now();
+          RC.live = data;
+          apply(data);
+          announce(data);
+          document.body.classList.remove('is-offline');
+        } catch (e) {
+          document.body.classList.add('is-offline');
+          if (syncLabel) syncLabel.textContent = 'Offline — retrying…';
+        } finally {
+          polling = false;
+          if (pollAgain) { pollAgain = false; poll(); }
+        }
+      }
+      RC.poll = poll;
+      RC.softReload = softReload;
+
+      // Server-sent events: the server pings the moment either service writes to the shared activity log.
+      let stream = null;
+      function connectStream() {
+        if (!('EventSource' in window) || stream) return;
+        let nudge = null;
+        const soon = () => { clearTimeout(nudge); nudge = setTimeout(poll, 120); };
+        stream = new EventSource('/api/stream');
+        stream.addEventListener('ready', () => { streamOpen = true; setStreamState(); soon(); });
+        stream.addEventListener('change', soon);
+        stream.onerror = () => { streamOpen = false; setStreamState(); };   // EventSource reconnects by itself
+      }
+      window.addEventListener('pagehide', () => { if (stream) { stream.close(); stream = null; streamOpen = false; } });
+      window.addEventListener('pageshow', (e) => { if (e.persisted) { connectStream(); poll(); } });
+
+      setInterval(() => {
+        if (!syncLabel || !lastAt) return;
+        const s = Math.round((Date.now() - lastAt) / 1000);
+        syncLabel.textContent = s < 5 ? 'Synced just now' : `Synced ${s}s ago`;
+      }, 1000);
+      setStreamState();
+      poll();
+      connectStream();
+      setInterval(() => { if (!document.hidden) poll(); }, 8000);
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
+    })();
+
+    /* ── Command palette (⌘K / Ctrl+K) ── */
+    (() => {
+      const cmd = document.querySelector('#cmd');
+      const input = document.querySelector('#cmd-input');
+      const list = document.querySelector('#cmd-list');
+      const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
+      document.querySelectorAll('[data-mod-key]').forEach((el) => { el.textContent = isMac ? '⌘' : 'Ctrl '; });
+      const pages = [
+        { group: 'Pages', label: 'Dashboard', hint: 'Overview', href: '/' },
+        { group: 'Pages', label: 'Products', hint: 'Catalog', href: '/products' },
+        { group: 'Pages', label: 'Order Control', hint: 'Tracking', href: '/orders/manage' },
+        { group: 'Pages', label: 'Customer Shop', hint: 'Storefront', href: '/shop' },
+      ];
+      let items = [], active = 0;
+      function build() {
+        const q = input.value.trim().toLowerCase();
+        const data = RC.live || { orders: [], products: [] };
+        const all = pages.concat(
+          data.orders.map((o) => ({ group: 'Orders', label: `#${o.id} · ${o.customer}`, hint: `${o.product_name} · ${o.shipment_status}`, href: `/orders/manage?order_id=${o.id}` })),
+          data.products.map((p) => ({ group: 'Products', label: p.name, hint: `${RC.money(p.price)} · ${p.stock} in stock`, href: `/checkout/${p.id}` })),
+        );
+        items = all.filter((it) => !q || (it.label + ' ' + it.hint).toLowerCase().includes(q)).slice(0, 12);
+        active = Math.min(active, Math.max(items.length - 1, 0));
+        let group = '';
+        list.innerHTML = items.length ? items.map((it, i) => {
+          const head = it.group !== group ? `<li class="cmd-group">${(group = it.group)}</li>` : '';
+          return `${head}<li role="option" class="cmd-item${i === active ? ' is-active' : ''}" data-i="${i}" aria-selected="${i === active}"><span>${RC.esc(it.label)}</span><small>${RC.esc(it.hint)}</small></li>`;
+        }).join('') : '<li class="cmd-empty">No matches</li>';
+      }
+      function open() { cmd.hidden = false; input.value = ''; active = 0; build(); requestAnimationFrame(() => input.focus()); }
+      function close() { cmd.hidden = true; }
+      document.querySelectorAll('[data-cmd-open]').forEach((b) => b.addEventListener('click', open));
+      document.querySelectorAll('[data-cmd-close]').forEach((b) => b.addEventListener('click', close));
+      input.addEventListener('input', () => { active = 0; build(); });
+      list.addEventListener('mousemove', (e) => { const li = e.target.closest('.cmd-item'); if (li && +li.dataset.i !== active) { active = +li.dataset.i; build(); } });
+      list.addEventListener('click', (e) => { const li = e.target.closest('.cmd-item'); if (li) location.href = items[+li.dataset.i].href; });
+      document.addEventListener('keydown', (e) => {
+        if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); cmd.hidden ? open() : close(); return; }
+        if (e.key === '/' && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) {
+          const s = document.querySelector('#store-search, [data-page-search]');
+          if (s) { e.preventDefault(); s.focus(); return; }
+        }
+        if (cmd.hidden) return;
+        if (e.key === 'Escape') close();
+        else if (e.key === 'ArrowDown') { e.preventDefault(); active = Math.min(active + 1, items.length - 1); build(); }
+        else if (e.key === 'ArrowUp') { e.preventDefault(); active = Math.max(active - 1, 0); build(); }
+        else if (e.key === 'Enter' && items[active]) location.href = items[active].href;
+      });
+    })();
+  </script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

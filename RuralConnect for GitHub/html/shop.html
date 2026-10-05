@@ -1,0 +1,198 @@
+{% extends "base.html" %}
+{% import "_icons.html" as icon %}
+
+{% block title %}Customer Shop | RuralConnect{% endblock %}
+
+{% block content %}
+<section class="store-hero">
+  <div class="store-hero-copy">
+    <p class="eyebrow">Local marketplace</p>
+    <h1>Buy from nearby makers</h1>
+    <p class="lead">Fresh products from rural entrepreneurs, ready for a simple and trusted checkout.</p>
+    <div class="hero-cta">
+      <a class="button lg" href="#catalog">Browse products {{ icon.i('arrow-right', 16) }}</a>
+      <div class="shop-promise">
+        <span aria-hidden="true">{{ icon.i('check', 16) }}</span>
+        <div>
+          <strong>Ready to order</strong>
+          <small>Stock is updated live</small>
+        </div>
+      </div>
+    </div>
+    <ul class="trust-row">
+      <li>{{ icon.i('shield', 16) }} Secure checkout</li>
+      <li>{{ icon.i('truck', 16) }} Tracked delivery</li>
+      <li>{{ icon.i('cash', 16) }} Cash on Delivery</li>
+    </ul>
+  </div>
+  <div class="store-hero-art" aria-hidden="true">
+    {% for p in products[:3] %}
+      {% set k = icon.kind(p.name) %}
+      <div class="hero-tile hero-tile-{{ loop.index }} tone-{{ k }}">
+        <span class="art-emoji">{{ icon.emoji(p.name) }}</span>
+        <div><strong>{{ p.name }}</strong><small>₹{{ "{:,.0f}".format(p.price) }}</small></div>
+      </div>
+    {% else %}
+      <div class="hero-tile hero-tile-1 tone-craft"><span class="art-emoji">🧺</span></div>
+      <div class="hero-tile hero-tile-2 tone-spice"><span class="art-emoji">🫚</span></div>
+      <div class="hero-tile hero-tile-3 tone-textile"><span class="art-emoji">👜</span></div>
+    {% endfor %}
+    <div class="hero-badge">{{ icon.i('leaf', 16) }} Direct from makers</div>
+  </div>
+</section>
+
+<section id="catalog" class="catalog">
+  <div class="shop-toolbar">
+    <div>
+      <p class="eyebrow">Browse products</p>
+      <h2>Available now</h2>
+    </div>
+    <div class="shop-toolbar-right">
+      <span class="catalog-count"><span data-count>{{ products|length }}</span> items · In stock</span>
+      <select id="shop-sort" aria-label="Sort products">
+        <option value="featured">Featured</option>
+        <option value="price-asc">Price: low to high</option>
+        <option value="price-desc">Price: high to low</option>
+      </select>
+    </div>
+  </div>
+
+  {% set kinds = [] %}
+  {% for p in products %}{% set _ = kinds.append(icon.kind(p.name)|string) %}{% endfor %}
+  <div class="chips" role="group" aria-label="Filter by category">
+    <button type="button" class="chip is-active" data-kind="all">All <span>{{ products|length }}</span></button>
+    {% for k, label in [('craft', 'Handicrafts'), ('spice', 'Spices'), ('textile', 'Textiles'), ('food', 'Farm food'), ('other', 'Local goods')] %}
+      {% set c = kinds|select('equalto', k)|list|length %}
+      {% if c %}<button type="button" class="chip" data-kind="{{ k }}">{{ label }} <span>{{ c }}</span></button>{% endif %}
+    {% endfor %}
+  </div>
+
+  <div class="grid product-grid store-grid" id="shop-grid">
+    {% for p in products %}
+      {% set k = icon.kind(p.name) %}
+      <article class="product product-card" data-product-id="{{ p.id }}" data-name="{{ p.name|lower }}" data-kind="{{ k }}" data-price="{{ p.price }}" data-order="{{ loop.index0 }}">
+        <a class="product-visual tone-{{ k }}" href="/checkout/{{ p.id }}" tabindex="-1" aria-hidden="true">
+          <span>{{ icon.emoji(p.name) }}</span>
+          <small>Local seller</small>
+        </a>
+        <div class="product-body">
+          <div class="product-tag">{{ icon.kind_label(p.name) }}</div>
+          <h2><a href="/checkout/{{ p.id }}">{{ p.name }}</a></h2>
+          <p class="product-meta">{{ icon.i('map-pin', 13) }} {{ p.seller }}</p>
+          <p class="price">₹{{ "{:,.2f}".format(p.price) }}</p>
+          <p class="product-copy">{{ icon.blurb(p.name) }}</p>
+          <div class="product-footer">
+            {% if p.stock > 0 %}
+              <span class="stock-chip {% if p.stock < 5 %}low{% endif %}">{{ p.stock }} available</span>
+              <a class="button" href="/checkout/{{ p.id }}">View & buy</a>
+            {% else %}
+              <span class="stock-chip out">Out of stock</span>
+              <span class="button is-disabled" aria-disabled="true">View & buy</span>
+            {% endif %}
+          </div>
+        </div>
+      </article>
+    {% else %}
+      <div class="empty-state shop-empty"><span class="empty-art" aria-hidden="true">🌾</span>No products are available right now.</div>
+    {% endfor %}
+    <div class="empty-state shop-empty no-match" hidden>
+      <span class="empty-art" aria-hidden="true">🔍</span>
+      No products match “<span data-q></span>”.
+      <button type="button" class="button secondary small" data-clear>Clear search</button>
+    </div>
+  </div>
+</section>
+
+<section class="how">
+  <div class="how-head">
+    <p class="eyebrow">How it works</p>
+    <h2>From a village workshop to your door</h2>
+  </div>
+  <ol class="how-steps">
+    <li>
+      <span class="how-icon">{{ icon.i('cart', 22) }}</span>
+      <h3>Choose a product</h3>
+      <p class="muted">Every listing comes straight from a rural seller with live stock.</p>
+    </li>
+    <li>
+      <span class="how-icon">{{ icon.i('wallet', 22) }}</span>
+      <h3>Pay your way</h3>
+      <p class="muted">UPI and Card confirm instantly. Cash on Delivery is always available.</p>
+    </li>
+    <li>
+      <span class="how-icon">{{ icon.i('truck', 22) }}</span>
+      <h3>Track to your door</h3>
+      <p class="muted">Each paid order gets a tracking ID and live delivery updates.</p>
+      <a class="small-link" href="/track">Track an order {{ icon.i('arrow-right', 14) }}</a>
+    </li>
+  </ol>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(() => {
+  const grid = document.querySelector('#shop-grid');
+  const cards = [...grid.querySelectorAll('.product')];
+  const noMatch = grid.querySelector('.no-match');
+  const search = document.querySelector('#store-search');
+  const countEl = document.querySelector('[data-count]');
+  let kind = 'all';
+
+  function apply() {
+    const q = search.value.trim().toLowerCase();
+    const sort = document.querySelector('#shop-sort').value;
+    const by = {
+      featured: (a, b) => a.dataset.order - b.dataset.order,
+      'price-asc': (a, b) => a.dataset.price - b.dataset.price,
+      'price-desc': (a, b) => b.dataset.price - a.dataset.price,
+    }[sort];
+    let shown = 0;
+    cards.sort(by).forEach((c) => {
+      const ok = (!q || c.dataset.name.includes(q)) && (kind === 'all' || c.dataset.kind === kind);
+      c.hidden = !ok; if (ok) shown++;
+      grid.insertBefore(c, noMatch);
+    });
+    countEl.textContent = shown;
+    noMatch.hidden = !cards.length || shown > 0;
+    noMatch.querySelector('[data-q]').textContent = q || kind;
+  }
+
+  // Search filters in place instead of reloading the page
+  search.form.addEventListener('submit', (e) => { e.preventDefault(); apply(); document.querySelector('#catalog').scrollIntoView({ behavior: 'smooth' }); });
+  search.addEventListener('input', apply);
+  document.querySelector('#shop-sort').addEventListener('input', apply);
+  document.querySelectorAll('.chip').forEach((chip) => chip.addEventListener('click', () => {
+    document.querySelectorAll('.chip').forEach((c) => c.classList.toggle('is-active', c === chip));
+    kind = chip.dataset.kind; apply();
+  }));
+  noMatch.querySelector('[data-clear]').addEventListener('click', () => {
+    search.value = ''; kind = 'all';
+    document.querySelectorAll('.chip').forEach((c) => c.classList.toggle('is-active', c.dataset.kind === 'all'));
+    apply();
+  });
+  if (search.value) apply();
+
+  // Live stock: orders placed on the website or through the Node API update these counts without a reload.
+  document.addEventListener('rc:live', (e) => {
+    const stock = new Map(e.detail.products.map((p) => [String(p.id), p.stock]));
+    cards.forEach((card) => {
+      const left = stock.get(card.dataset.productId);
+      const chip = card.querySelector('.stock-chip');
+      const buy = card.querySelector('.product-footer .button');
+      if (left === undefined || !chip) return;
+      const text = left > 0 ? `${left} available` : 'Out of stock';
+      if (chip.textContent.trim() === text) return;
+      chip.textContent = text;
+      chip.classList.toggle('low', left > 0 && left < 5);
+      chip.classList.toggle('out', left <= 0);
+      chip.classList.remove('bump'); void chip.offsetWidth; chip.classList.add('bump');
+      if (buy) {
+        buy.classList.toggle('is-disabled', left <= 0);
+        buy.setAttribute('aria-disabled', left <= 0 ? 'true' : 'false');
+      }
+    });
+  });
+})();
+</script>
+{% endblock %}

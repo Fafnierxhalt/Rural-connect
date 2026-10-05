@@ -1,0 +1,533 @@
+{% extends "base.html" %}
+{% import "_icons.html" as icon %}
+
+{% block title %}Dashboard | RuralConnect{% endblock %}
+{% block live_refresh %}orders{% endblock %}
+
+{% block content %}
+<section class="page-head">
+  <div>
+    <p class="eyebrow">Overview</p>
+    <h1>Business control center</h1>
+    <p class="lead">Manage orders, stock, payments, and delivery updates in one place.</p>
+  </div>
+  <div class="page-actions">
+    <a class="button secondary" href="/products">{{ icon.i('box', 16) }}<span>Manage products</span></a>
+    <a class="button" href="/shop">{{ icon.i('store', 16) }}<span>Open customer shop</span></a>
+  </div>
+</section>
+
+<div class="today-bar" aria-live="polite">
+  <span class="today-greet"><span aria-hidden="true" data-greet-icon>👋</span><strong data-greet>Welcome back</strong></span>
+  <span class="today-items" data-today></span>
+</div>
+
+<div class="kpis">
+  <article class="kpi">
+    <div class="kpi-top">
+      <span class="kpi-icon tone-green">{{ icon.i('rupee', 18) }}</span>
+      <span class="kpi-label">Paid Revenue</span>
+    </div>
+    <b class="kpi-value" data-live="paid" data-format="money" data-value="{{ stats.paid }}">₹{{ "{:,.2f}".format(stats.paid) }}</b>
+    <div class="kpi-foot">
+      <small>paid orders</small>
+      <svg class="spark" data-spark="revenue" viewBox="0 0 120 32" preserveAspectRatio="none" aria-hidden="true"></svg>
+    </div>
+  </article>
+  <article class="kpi">
+    <div class="kpi-top">
+      <span class="kpi-icon tone-blue">{{ icon.i('cart', 18) }}</span>
+      <span class="kpi-label">Orders</span>
+    </div>
+    <b class="kpi-value" data-live="orders" data-value="{{ stats.orders }}">{{ stats.orders }}</b>
+    <div class="kpi-foot">
+      <small>total requests</small>
+      <svg class="spark" data-spark="orders" viewBox="0 0 120 32" preserveAspectRatio="none" aria-hidden="true"></svg>
+    </div>
+  </article>
+  <article class="kpi">
+    <div class="kpi-top">
+      <span class="kpi-icon tone-gold">{{ icon.i('box', 18) }}</span>
+      <span class="kpi-label">Products</span>
+    </div>
+    <b class="kpi-value" data-live="products" data-value="{{ stats.products }}">{{ stats.products }}</b>
+    <div class="kpi-foot">
+      <small>active listings</small>
+      <span class="delta warn" data-low-stock hidden></span>
+    </div>
+  </article>
+  <article class="kpi">
+    <div class="kpi-top">
+      <span class="kpi-icon tone-teal">{{ icon.i('package-check', 18) }}</span>
+      <span class="kpi-label">Delivered</span>
+    </div>
+    <b class="kpi-value" data-live="delivered" data-value="{{ stats.delivered }}">{{ stats.delivered }}</b>
+    <div class="kpi-foot">
+      <small>successful handovers</small>
+      <span class="delta" data-delivery-rate>{% if stats.orders %}{{ (stats.delivered / stats.orders * 100)|round|int }}%{% else %}0%{% endif %}</span>
+    </div>
+  </article>
+</div>
+
+<div class="dash-grid">
+  <section class="card chart-card">
+    <div class="card-head">
+      <div>
+        <p class="eyebrow subtle">Revenue</p>
+        <h2 class="chart-total" data-range-total>₹{{ "{:,.2f}".format(stats.paid) }}</h2>
+        <small class="muted" data-range-caption>Paid revenue · last 14 days</small>
+      </div>
+      <div class="segmented" role="tablist" aria-label="Date range">
+        <button type="button" role="tab" data-range="7">7D</button>
+        <button type="button" role="tab" data-range="14" class="is-active" aria-selected="true">14D</button>
+        <button type="button" role="tab" data-range="30">30D</button>
+      </div>
+    </div>
+    <div class="chart" id="revenue-chart">
+      <svg class="chart-svg" aria-label="Paid revenue per day"></svg>
+      <div class="chart-tip" hidden></div>
+      <p class="chart-empty" hidden>No paid orders in this range yet — new payments appear here live.</p>
+    </div>
+  </section>
+
+  <div class="dash-side">
+    <section class="card">
+      <div class="card-head">
+        <div>
+          <p class="eyebrow subtle">Fulfilment</p>
+          <h3>Shipment stages</h3>
+        </div>
+        <a class="small-link" href="/orders/manage">Track {{ icon.i('arrow-right', 14) }}</a>
+      </div>
+      <div class="stack-bar" id="stage-bar" role="img" aria-label="Orders by shipment stage"></div>
+      <ul class="legend-list" id="stage-legend"></ul>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <div>
+          <p class="eyebrow subtle">Payment mix</p>
+          <h3>How customers pay</h3>
+        </div>
+      </div>
+      <ul class="bar-list" id="pay-mix"></ul>
+    </section>
+  </div>
+</div>
+
+<section class="card attention-card" id="attention">
+  <div class="card-head">
+    <div>
+      <p class="eyebrow subtle">Action center</p>
+      <h2>Needs attention</h2>
+    </div>
+    <span class="attn-total" data-attn-total></span>
+  </div>
+  <div class="attn-grid">
+    <div class="attn-col" id="attention-ship">
+      <h4><span class="attn-icon tone-blue">{{ icon.i('package-check', 16) }}</span><span>Ready to ship</span><b data-attn-n="ship">0</b></h4>
+      <ul data-attn="ship"></ul>
+    </div>
+    <div class="attn-col">
+      <h4><span class="attn-icon tone-gold">{{ icon.i('cash', 16) }}</span><span>Cash to collect</span><b data-attn-n="cash">0</b></h4>
+      <ul data-attn="cash"></ul>
+    </div>
+    <div class="attn-col">
+      <h4><span class="attn-icon tone-red">{{ icon.i('alert', 16) }}</span><span>Low stock</span><b data-attn-n="stock">0</b></h4>
+      <ul data-attn="stock"></ul>
+    </div>
+  </div>
+</section>
+
+<section class="card table-card">
+  <div class="card-head wrap">
+    <div>
+      <p class="eyebrow">Operations</p>
+      <h2>Order management</h2>
+    </div>
+    <div class="table-tools">
+      <div class="segmented" role="tablist" aria-label="Filter orders" id="order-filter">
+        <button type="button" data-filter="all" class="is-active">All</button>
+        <button type="button" data-filter="paid">Paid</button>
+        <button type="button" data-filter="pending">Pending</button>
+        <button type="button" data-filter="transit">In transit</button>
+        <button type="button" data-filter="delivered">Delivered</button>
+      </div>
+      <label class="search-field">
+        {{ icon.i('search', 16) }}
+        <input type="search" placeholder="Search" aria-label="Search orders" id="order-search" data-page-search>
+      </label>
+      <button type="button" class="button secondary small" data-export title="Download every order as a spreadsheet">{{ icon.i('download', 15) }}<span>Export CSV</span></button>
+    </div>
+  </div>
+
+  <div class="tablewrap">
+    <table id="orders-table" class="stack">
+      <thead>
+      <tr>
+        <th>Order</th>
+        <th>Customer</th>
+        <th>Product</th>
+        <th class="num">Amount</th>
+        <th>Payment</th>
+        <th>Logistics</th>
+        <th>Action</th>
+      </tr>
+      </thead>
+      <tbody>
+      {% for o in orders %}
+        <tr data-row
+            data-pay="{{ o.payment_status|lower }}"
+            data-ship="{{ 'delivered' if o.shipment_status == 'Delivered' else ('transit' if o.shipment_status in ['Shipped', 'Out for Delivery'] else 'none') }}"
+            data-text="{{ (o.id ~ ' ' ~ o.customer ~ ' ' ~ o.product_name ~ ' ' ~ (o.tracking_id or ''))|lower }}">
+          <td class="order-id">#{{ o.id }}{% if o.source == 'api' %}<span class="src-badge" title="Placed through the Node API">API</span>{% endif %}<small>{{ o.created_at }}</small></td>
+          <td>
+            <div class="person">
+              <span class="avatar sm" aria-hidden="true">{{ o.customer[:1]|upper }}</span>
+              <strong>{{ o.customer }}</strong>
+            </div>
+          </td>
+          <td>{{ o.product_name }}<small>Qty {{ o.quantity }}</small></td>
+          <td class="num"><strong>₹{{ "{:,.2f}".format(o.amount) }}</strong></td>
+          <td>
+            <span class="badge {% if o.payment_status == 'Paid' %}paid{% else %}pending{% endif %}">{{ o.payment_status }}</span>
+            <small>{{ o.payment_method }}</small>
+          </td>
+          <td>
+            <span class="badge shipment {% if o.shipment_status == 'Delivered' %}delivered{% elif o.shipment_status == 'Out for Delivery' %}moving{% elif o.shipment_status == 'Shipped' %}shipped{% else %}waiting{% endif %}">{{ o.shipment_status }}</span>
+            {% if o.tracking_id %}
+              <small class="tracking-code">{{ o.tracking_id }}</small>
+            {% endif %}
+          </td>
+          <td>
+            <div class="cell-actions">
+            {% if (o.payment_status == "Paid" or o.payment_method == "Cash on Delivery") and o.shipment_status == "Not Created" %}
+              <form method="post" action="/order/{{ o.id }}/shipment" class="inline-form">
+                <button type="submit" class="small">{{ icon.i('truck', 14) }}Create Shipment</button>
+              </form>
+            {% elif o.tracking_id %}
+              <form method="post" action="/order/{{ o.id }}/status" class="inline-form compact-form">
+                <select name="shipment_status" onchange="this.form.submit()" aria-label="Shipment status for order {{ o.id }}">
+                  {% for s in ["Shipped", "Out for Delivery", "Delivered"] %}
+                    <option value="{{ s }}" {% if s == o.shipment_status %}selected{% endif %}>{{ s }}</option>
+                  {% endfor %}
+                </select>
+              </form>
+            {% endif %}
+            <a class="icon-btn sm" href="/orders/manage?order_id={{ o.id }}" title="Track order" aria-label="Track order {{ o.id }}">{{ icon.i('map-pin', 15) }}</a>
+            <a class="icon-btn sm" href="/api/order/{{ o.id }}" target="_blank" rel="noopener" title="Open API JSON" aria-label="API for order {{ o.id }}">{{ icon.i('code', 15) }}</a>
+            </div>
+          </td>
+        </tr>
+      {% else %}
+        <tr>
+          <td colspan="7" class="empty-state">
+            <span class="empty-art" aria-hidden="true">📦</span>
+            No orders yet. Use the customer shop to create one.
+            <div class="empty-actions">
+              <a class="button small" href="/shop">Open customer shop</a>
+              <form method="post" action="/demo/sample-orders" class="inline-form">
+                <button type="submit" class="button secondary small">{{ icon.i('sparkle', 14) }}Load sample orders</button>
+              </form>
+            </div>
+          </td>
+        </tr>
+      {% endfor %}
+      <tr class="no-match" hidden><td colspan="7" class="empty-state">No orders match this filter.</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="pager" id="orders-pager" hidden></div>
+</section>
+
+<div class="dash-grid two">
+  <section class="card" id="activity-card">
+    <div class="card-head">
+      <div>
+        <p class="eyebrow subtle">Recent activity</p>
+        <h3>What just happened</h3>
+      </div>
+      <div class="card-head-actions">
+        <form method="post" action="/activity/clear" class="clear-log-form" data-clear-log hidden
+              data-confirm="Every entry in the shared activity log will be deleted. Orders, payments and products stay as they are."
+              data-confirm-title="Clear activity log?" data-confirm-yes="Clear log">
+          <input type="hidden" name="next" value="/">
+          <button type="submit" class="small danger">{{ icon.i('trash', 14) }}<span>Clear</span></button>
+        </form>
+      </div>
+    </div>
+    <ol class="feed" id="activity-feed">
+      <li class="feed-empty muted">Waiting for activity…</li>
+    </ol>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <div>
+        <p class="eyebrow subtle">Top products</p>
+        <h3>Best sellers by revenue</h3>
+      </div>
+      <a class="small-link" href="/products">All products {{ icon.i('arrow-right', 14) }}</a>
+    </div>
+    <ul class="rank-list" id="top-products"></ul>
+  </section>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(() => {
+  const STAGES = ['Not Created', 'Shipped', 'Out for Delivery', 'Delivered'];
+  let range = 14, snapshot = null;
+
+  const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+  const dayKey = (d) => d.toISOString().slice(0, 10);
+  const parseDay = (s) => (s || '').slice(0, 10);
+
+  function series(orders, days, pick) {
+    const today = new Date(); today.setHours(12, 0, 0, 0);
+    const out = [];
+    for (let i = days - 1; i >= 0; i--) {
+      const d = new Date(today); d.setDate(today.getDate() - i);
+      out.push({ key: dayKey(d), date: d, value: 0 });
+    }
+    const idx = new Map(out.map((p, i) => [p.key, i]));
+    orders.forEach((o) => { const i = idx.get(parseDay(o.created_at)); if (i !== undefined) out[i].value += pick(o); });
+    return out;
+  }
+
+  /* Sparklines — single series, 2px line, no axes */
+  function spark(svg, values) {
+    const w = 120, h = 32, max = Math.max(...values, 1);
+    const pts = values.map((v, i) => [i * (w / (values.length - 1)), h - 3 - (v / max) * (h - 8)]);
+    const line = pts.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' ');
+    svg.innerHTML = `<path class="spark-area" d="${line} L${w} ${h} L0 ${h} Z"/><path class="spark-line" d="${line}" vector-effect="non-scaling-stroke"/>`;
+  }
+
+  /* Revenue area chart with crosshair + tooltip */
+  function revenueChart(orders) {
+    const box = document.querySelector('#revenue-chart');
+    const svg = box.querySelector('svg'), tip = box.querySelector('.chart-tip'), empty = box.querySelector('.chart-empty');
+    const data = series(orders.filter((o) => o.payment_status === 'Paid'), range, (o) => o.amount);
+    const total = data.reduce((a, p) => a + p.value, 0);
+    document.querySelector('[data-range-total]').textContent = RC.money(total);
+    document.querySelector('[data-range-caption]').textContent = `Paid revenue · last ${range} days`;
+    empty.hidden = total > 0;
+
+    const W = box.clientWidth || 600, H = Math.max(240, box.clientHeight || 240), pad = { l: 52, r: 12, t: 12, b: 28 };
+    const iw = W - pad.l - pad.r, ih = H - pad.t - pad.b;
+    const rawMax = Math.max(...data.map((p) => p.value), 0);
+    const niceMax = rawMax === 0 ? 1000 : Math.pow(10, Math.floor(Math.log10(rawMax))) * Math.ceil(rawMax / Math.pow(10, Math.floor(Math.log10(rawMax))));
+    const x = (i) => pad.l + (data.length === 1 ? iw / 2 : (i / (data.length - 1)) * iw);
+    const y = (v) => pad.t + ih - (v / niceMax) * ih;
+    const ticks = [0, 0.25, 0.5, 0.75, 1].map((t) => t * niceMax);
+    const fmtShort = (v) => v >= 1000 ? '₹' + (v / 1000).toFixed(v % 1000 ? 1 : 0) + 'k' : '₹' + Math.round(v);
+    const line = data.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(p.value).toFixed(1)}`).join(' ');
+    const labelEvery = Math.ceil(data.length / Math.max(2, Math.min(7, Math.floor(iw / 70))));
+    const fmtDay = (d) => d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    svg.innerHTML = `
+      <defs><linearGradient id="rev-fill" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="${css('--chart-1')}" stop-opacity=".22"/>
+        <stop offset="100%" stop-color="${css('--chart-1')}" stop-opacity="0"/>
+      </linearGradient></defs>
+      ${ticks.map((t) => `<line class="grid" x1="${pad.l}" x2="${W - pad.r}" y1="${y(t)}" y2="${y(t)}"/><text class="axis" x="${pad.l - 10}" y="${y(t) + 4}" text-anchor="end">${fmtShort(t)}</text>`).join('')}
+      ${data.map((p, i) => (i % labelEvery === 0 || i === data.length - 1) && !(i !== data.length - 1 && data.length - 1 - i < labelEvery / 2) ? `<text class="axis" x="${x(i)}" y="${H - 8}" text-anchor="middle">${fmtDay(p.date)}</text>` : '').join('')}
+      <path class="area" d="${line} L${x(data.length - 1)} ${y(0)} L${x(0)} ${y(0)} Z" fill="url(#rev-fill)"/>
+      <path class="line draw" d="${line}"/>
+      <line class="crosshair" y1="${pad.t}" y2="${pad.t + ih}" visibility="hidden"/>
+      <circle class="focus-dot" r="5" visibility="hidden"/>
+      <rect class="hit" x="${pad.l}" y="${pad.t}" width="${iw}" height="${ih}" fill="transparent"/>`;
+
+    const cross = svg.querySelector('.crosshair'), dot = svg.querySelector('.focus-dot'), hit = svg.querySelector('.hit');
+    const show = (evt) => {
+      const r = svg.getBoundingClientRect();
+      const px = ((evt.clientX - r.left) / r.width) * W;
+      const i = Math.max(0, Math.min(data.length - 1, Math.round(((px - pad.l) / iw) * (data.length - 1))));
+      const p = data[i], cx = x(i), cy = y(p.value);
+      cross.setAttribute('x1', cx); cross.setAttribute('x2', cx); cross.setAttribute('visibility', 'visible');
+      dot.setAttribute('cx', cx); dot.setAttribute('cy', cy); dot.setAttribute('visibility', 'visible');
+      tip.hidden = false;
+      tip.innerHTML = `<small>${p.date.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })}</small><strong>${RC.money(p.value)}</strong>`;
+      const left = (cx / W) * r.width;
+      tip.style.left = Math.min(Math.max(left, 70), r.width - 70) + 'px';
+      tip.style.top = (cy / H) * r.height + 'px';
+    };
+    const hide = () => { cross.setAttribute('visibility', 'hidden'); dot.setAttribute('visibility', 'hidden'); tip.hidden = true; };
+    hit.addEventListener('pointermove', show);
+    hit.addEventListener('pointerleave', hide);
+  }
+
+  /* Shipment stages — ordered, so one-hue ramp light → dark */
+  function stages(orders) {
+    const counts = STAGES.map((s) => orders.filter((o) => o.shipment_status === s).length);
+    const total = counts.reduce((a, b) => a + b, 0);
+    const bar = document.querySelector('#stage-bar');
+    bar.innerHTML = total ? STAGES.map((s, i) => counts[i] ? `<span class="seg seg-${i}" style="flex:${counts[i]}" title="${s}: ${counts[i]}"><span class="seg-tip">${s} · ${counts[i]}</span></span>` : '').join('') : '<span class="seg seg-empty" style="flex:1"></span>';
+    document.querySelector('#stage-legend').innerHTML = STAGES.map((s, i) => `
+      <li><span class="swatch seg-${i}"></span><span>${RC.esc(RC.t(s))}</span><strong>${counts[i]}</strong><small>${total ? Math.round(counts[i] / total * 100) : 0}%</small></li>`).join('');
+  }
+
+  function payMix(orders) {
+    const methods = ['UPI', 'Card', 'Cash on Delivery'];
+    const counts = methods.map((m) => orders.filter((o) => o.payment_method === m).length);
+    const other = orders.length - counts.reduce((a, b) => a + b, 0);
+    const rows = methods.map((m, i) => [m, counts[i]]);
+    if (other > 0) rows.push(['Other', other]);
+    const max = Math.max(...rows.map((r) => r[1]), 1);
+    document.querySelector('#pay-mix').innerHTML = rows.map(([m, c]) => `
+      <li><div class="bar-row"><span>${RC.esc(RC.t(m))}</span><strong>${c}</strong></div>
+      <div class="bar-track"><span style="width:${(c / max) * 100}%"></span></div></li>`).join('');
+  }
+
+  function feed(data) {
+    const el = document.querySelector('#activity-feed');
+    const logged = (data.events || []).slice(0, 7);
+    document.querySelector('[data-clear-log]').hidden = !logged.length;
+    el.innerHTML = logged.length ? logged.map((e) => {
+      const m = RC.eventMeta(e);
+      return `<li><span class="feed-icon tone-${m.tone}">${m.icon}</span><div><p>${RC.esc(e.message)}</p>
+        <small>${RC.esc(RC.timeAgo(e.created_at))} · <span class="via via-${e.source === 'api' ? 'api' : 'web'}">${RC.esc(m.via)}</span></small></div>
+        <button type="button" class="row-del" data-event-del="${e.id}" aria-label="${RC.t('Delete entry')}" title="${RC.t('Delete entry')}">{{ icon.i('x', 14) }}</button></li>`;
+    }).join('') : `<li class="feed-empty muted">${RC.t('No activity yet — new orders, payments and shipments appear here instantly.')}</li>`;
+  }
+
+  function topProducts(orders, products) {
+    const rev = new Map();
+    orders.forEach((o) => rev.set(o.product_name, (rev.get(o.product_name) || 0) + o.amount));
+    const rows = products.map((p) => ({ name: p.name, stock: p.stock, value: rev.get(p.name) || 0 }))
+      .sort((a, b) => b.value - a.value || a.name.localeCompare(b.name)).slice(0, 5);
+    const max = Math.max(...rows.map((r) => r.value), 1);
+    document.querySelector('#top-products').innerHTML = rows.map((r, i) => `
+      <li><span class="rank">${i + 1}</span><div class="rank-body"><div class="bar-row"><span>${RC.esc(r.name)}</span><strong>${RC.money(r.value)}</strong></div>
+      <div class="bar-track"><span style="width:${(r.value / max) * 100}%"></span></div><small class="muted">${r.stock} in stock</small></div></li>`).join('');
+  }
+
+  /* Today bar + action center */
+  const readyToShip = (o) => o.shipment_status === 'Not Created' && (o.payment_status === 'Paid' || o.payment_method === 'Cash on Delivery');
+  function todayBar(data) {
+    const h = new Date().getHours();
+    const [greet, emoji] = h < 12 ? ['Good morning', '🌅'] : h < 17 ? ['Good afternoon', '☀️'] : ['Good evening', '🌙'];
+    document.querySelector('[data-greet]').textContent = RC.t(greet);
+    document.querySelector('[data-greet-icon]').textContent = emoji;
+    const day = new Date().toLocaleDateString('en-CA');
+    const todays = data.orders.filter((o) => (o.created_at || '').startsWith(day));
+    const received = todays.filter((o) => o.payment_status === 'Paid').reduce((a, o) => a + o.amount, 0);
+    const toShip = data.orders.filter(readyToShip).length;
+    const parts = [
+      `<span>${RC.esc(new Date().toLocaleDateString(`${RC.lang}-IN`, { weekday: 'long', day: 'numeric', month: 'long' }))}</span>`,
+      `<span><b>${todays.length}</b> ${RC.t(todays.length === 1 ? 'new order today' : 'new orders today')}</span>`,
+      `<span><b>${RC.money(received)}</b> ${RC.t('received')}</span>`,
+      toShip ? `<a href="#attention-ship"><b>${toShip}</b> ${RC.t('waiting to ship')}</a>` : `<span>${RC.t('Nothing waiting to ship')}</span>`,
+    ];
+    document.querySelector('[data-today]').innerHTML = parts.join('<i aria-hidden="true">·</i>');
+  }
+
+  function attention(data) {
+    const ship = data.orders.filter(readyToShip);
+    const cash = data.orders.filter((o) => o.payment_method === 'Cash on Delivery' && o.payment_status !== 'Paid' && ['Shipped', 'Out for Delivery'].includes(o.shipment_status));
+    const low = data.products.filter((p) => p.stock < 5).sort((a, b) => a.stock - b.stock);
+    const more = (n, href) => n > 4 ? `<li class="attn-more"><a href="${href}">+${n - 4} more</a></li>` : '';
+    const none = (text) => `<li class="attn-none">{{ icon.i('check-circle', 15) }}<span>${RC.t(text)}</span></li>`;
+    const lists = {
+      ship: ship.length ? ship.slice(0, 4).map((o) => `<li>
+          <a class="attn-main" href="/orders/manage?order_id=${o.id}"><strong>#${o.id} · ${RC.esc(o.customer)}</strong><small>${RC.esc(o.product_name)} · ${RC.money(o.amount)} · ${RC.esc(o.payment_method)}</small></a>
+          <form method="post" action="/order/${o.id}/shipment" class="inline-form"><button type="submit" class="small">{{ icon.i('truck', 14) }}${RC.t('Ship')}</button></form>
+        </li>`).join('') + more(ship.length, '/orders/manage') : none('Every paid order has shipped'),
+      cash: cash.length ? cash.slice(0, 4).map((o) => `<li>
+          <a class="attn-main" href="/orders/manage?order_id=${o.id}"><strong>#${o.id} · ${RC.esc(o.customer)}</strong><small>${RC.esc(RC.t(o.shipment_status))}</small></a>
+          <span class="attn-amount">${RC.money(o.amount)}</span>
+        </li>`).join('') + more(cash.length, '/orders/manage') : none('No cash waiting'),
+      stock: low.length ? low.slice(0, 4).map((p) => `<li>
+          <a class="attn-main" href="/products#edit-${p.id}"><strong>${RC.esc(p.name)}</strong><small class="${p.stock ? 'text-warn' : 'text-bad'}">${p.stock ? `${p.stock} ${RC.t('left')}` : RC.t('Out of stock')}</small></a>
+          <a class="button secondary small" href="/products#edit-${p.id}">{{ icon.i('plus', 13) }}${RC.t('Restock')}</a>
+        </li>`).join('') + more(low.length, '/products') : none('Stock levels look healthy'),
+    };
+    const counts = { ship: ship.length, cash: cash.length, stock: low.length };
+    Object.entries(lists).forEach(([k, html]) => {
+      document.querySelector(`[data-attn="${k}"]`).innerHTML = html;
+      document.querySelector(`[data-attn-n="${k}"]`).textContent = counts[k];
+    });
+    const total = ship.length + cash.length + low.length;
+    const badge = document.querySelector('[data-attn-total]');
+    badge.textContent = total ? `${total} ${RC.t(total === 1 ? 'task' : 'tasks')}` : RC.t('All caught up');
+    badge.classList.toggle('is-clear', !total);
+  }
+
+  function render(data) {
+    snapshot = data;
+    todayBar(data); attention(data);
+    const orders = data.orders;
+    spark(document.querySelector('[data-spark="revenue"]'), series(orders.filter((o) => o.payment_status === 'Paid'), 14, (o) => o.amount).map((p) => p.value));
+    spark(document.querySelector('[data-spark="orders"]'), series(orders, 14, () => 1).map((p) => p.value));
+    const low = data.products.filter((p) => p.stock < 5).length;
+    const lowEl = document.querySelector('[data-low-stock]');
+    lowEl.hidden = !low; lowEl.textContent = `${low} ${RC.t('low stock')}`;
+    const rate = data.stats.orders ? Math.round(data.stats.delivered / data.stats.orders * 100) : 0;
+    document.querySelector('[data-delivery-rate]').textContent = `${rate}% ${RC.t('rate')}`;
+    stages(orders); payMix(orders); feed(data); topProducts(orders, data.products);
+    revenueChart(orders);
+  }
+
+  document.addEventListener('rc:live', (e) => render(e.detail));
+  document.addEventListener('rc:theme', () => snapshot && revenueChart(snapshot.orders));
+  // Redraw when the chart box changes size (window resize or side cards filling in)
+  let rT, lastSize = '';
+  new ResizeObserver(([entry]) => {
+    const size = Math.round(entry.contentRect.width) + 'x' + Math.round(entry.contentRect.height);
+    if (size === lastSize) return;
+    lastSize = size;
+    clearTimeout(rT); rT = setTimeout(() => snapshot && revenueChart(snapshot.orders), 120);
+  }).observe(document.querySelector('#revenue-chart'));
+
+  document.querySelectorAll('[data-range]').forEach((b) => b.addEventListener('click', () => {
+    document.querySelectorAll('[data-range]').forEach((x) => { x.classList.toggle('is-active', x === b); x.setAttribute('aria-selected', x === b); });
+    range = +b.dataset.range;
+    if (snapshot) revenueChart(snapshot.orders);
+  }));
+
+  /* Table filter + search, 10 rows per page */
+  const rows = [...document.querySelectorAll('#orders-table [data-row]')];
+  const noMatch = document.querySelector('#orders-table .no-match');
+  const pager = RC.pager(document.querySelector('#orders-pager'), 10);
+  let filter = 'all';
+  function applyFilter() {
+    const q = document.querySelector('#order-search').value.trim().toLowerCase();
+    const shown = rows.filter((r) => {
+      const ok = (filter === 'all' || r.dataset.pay === filter || r.dataset.ship === filter) && (!q || r.dataset.text.includes(q));
+      r.hidden = !ok;
+      return ok;
+    });
+    pager.set(shown);
+    noMatch.hidden = !rows.length || shown.length > 0;
+  }
+  applyFilter();
+  document.querySelectorAll('#order-filter [data-filter]').forEach((b) => b.addEventListener('click', () => {
+    document.querySelectorAll('#order-filter [data-filter]').forEach((x) => x.classList.toggle('is-active', x === b));
+    filter = b.dataset.filter; applyFilter();
+  }));
+  document.querySelector('#order-search').addEventListener('input', applyFilter);
+  RC.busy = () => filter !== 'all' || document.querySelector('#order-search').value.trim() !== '' || pager.page > 1;
+
+  /* Export every order as CSV (opens in Excel / Google Sheets) */
+  document.querySelector('[data-export]').addEventListener('click', () => {
+    const orders = (RC.live && RC.live.orders) || [];
+    const cell = (v) => {
+      let s = String(v ?? '');
+      if (/^[=+\-@]/.test(s)) s = "'" + s;                        // keep spreadsheet formulas from running
+      return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    };
+    const head = ['Order', 'Date', 'Customer', 'Product', 'Quantity', 'Amount (INR)', 'Payment method', 'Payment status', 'Shipment status', 'Tracking ID', 'Placed via'];
+    const body = orders.map((o) => [o.id, o.created_at, o.customer, o.product_name, o.quantity, o.amount, o.payment_method,
+      o.payment_status, o.shipment_status, o.tracking_id, o.source === 'api' ? 'API' : 'Website']);
+    const csv = [head, ...body].map((r) => r.map(cell).join(',')).join('\r\n');
+    const url = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' }));
+    const a = Object.assign(document.createElement('a'), { href: url, download: `ruralconnect-orders-${new Date().toLocaleDateString('en-CA')}.csv` });
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+    RC.toast('Orders exported', `${orders.length} orders · CSV`);
+  });
+})();
+</script>
+{% endblock %}

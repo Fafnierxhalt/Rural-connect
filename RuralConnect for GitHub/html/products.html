@@ -1,0 +1,278 @@
+{% extends "base.html" %}
+{% import "_icons.html" as icon %}
+
+{% block title %}Products | RuralConnect{% endblock %}
+{% block live_refresh %}products{% endblock %}
+
+{% block content %}
+{% set units = products|sum(attribute='stock') %}
+{% set ns = namespace(value=0, low=0, max=1) %}
+{% for p in products %}
+  {% set ns.value = ns.value + p.price * p.stock %}
+  {% if p.stock < 5 %}{% set ns.low = ns.low + 1 %}{% endif %}
+  {% if p.stock > ns.max %}{% set ns.max = p.stock %}{% endif %}
+{% endfor %}
+
+<section class="page-head">
+  <div>
+    <p class="eyebrow">Catalog</p>
+    <h1>Products</h1>
+    <p class="lead">Add and manage products with a fast, low-friction workflow.</p>
+  </div>
+  <div class="page-actions">
+    <a class="button secondary" href="/shop">{{ icon.i('store', 16) }}<span>View in shop</span></a>
+    <button type="button" class="button" data-drawer-open="add-drawer">{{ icon.i('plus', 16) }}<span>Add Product</span></button>
+  </div>
+</section>
+
+<div class="stat-strip">
+  <div><span>Products</span><b>{{ products|length }}</b></div>
+  <div><span>Units in stock</span><b>{{ "{:,}".format(units) }}</b></div>
+  <div><span>Inventory value</span><b>₹{{ "{:,.0f}".format(ns.value) }}</b></div>
+  <div><span>Low stock</span><b class="{{ 'text-warn' if ns.low }}">{{ ns.low }}</b></div>
+</div>
+
+<div class="toolbar">
+  <label class="search-field grow">
+    {{ icon.i('search', 16) }}
+    <input type="search" id="product-search" placeholder="Search" aria-label="Search products" data-page-search>
+  </label>
+  <select id="product-kind" aria-label="Filter by category">
+    <option value="all">All</option>
+    <option value="craft">Handicrafts</option>
+    <option value="spice">Spices</option>
+    <option value="textile">Textiles</option>
+    <option value="food">Farm food</option>
+    <option value="other">Local goods</option>
+  </select>
+  <select id="product-sort" aria-label="Sort products">
+    <option value="new">Newest first</option>
+    <option value="price-asc">Price: low to high</option>
+    <option value="price-desc">Price: high to low</option>
+    <option value="stock-asc">Stock: lowest first</option>
+    <option value="name">Name A–Z</option>
+  </select>
+  <div class="segmented" role="group" aria-label="View">
+    <button type="button" data-view="grid" class="is-active" aria-label="Grid view">{{ icon.i('grid', 16) }}</button>
+    <button type="button" data-view="list" aria-label="List view">{{ icon.i('list', 16) }}</button>
+  </div>
+</div>
+
+<div class="grid product-grid" id="product-grid">
+  {% for p in products %}
+    {% set k = icon.kind(p.name) %}
+    <article class="product product-card mini-product" id="product-{{ p.id }}"
+             data-id="{{ p.id }}" data-label="{{ p.name }}" data-name="{{ p.name|lower }}" data-kind="{{ k }}" data-price="{{ p.price }}" data-stock="{{ p.stock }}" data-order="{{ loop.index0 }}">
+      <div class="product-art tone-{{ k }}">
+        <span class="art-emoji" aria-hidden="true">{{ icon.emoji(p.name) }}</span>
+        <span class="art-id">#{{ p.id }}</span>
+        <button type="button" class="icon-btn sm art-edit" data-drawer-open="edit-drawer" aria-label="Edit {{ p.name }}" title="Edit product">{{ icon.i('edit', 15) }}</button>
+      </div>
+      <div class="product-body">
+        <div class="product-tag">{{ icon.kind_label(p.name) }}</div>
+        <h3>{{ p.name }}</h3>
+        <p class="product-meta">{{ icon.i('map-pin', 13) }} {{ p.seller }}</p>
+        <p class="price">₹{{ "{:,.2f}".format(p.price) }}</p>
+        <div class="meter" title="{{ p.stock }} units">
+          <span class="{{ 'out' if p.stock == 0 else ('low' if p.stock < 5) }}" style="width: {{ (p.stock / ns.max * 100)|round(1) }}%"></span>
+        </div>
+        <div class="product-footer">
+          <span class="muted">Stock: {{ p.stock }}</span>
+          {% if p.stock < 5 %}
+            <button type="button" class="restock-btn {{ 'out' if p.stock == 0 else 'low' }}" data-drawer-open="edit-drawer" data-restock>
+              {{ icon.i('plus', 13) }}<span>Restock</span>
+            </button>
+          {% else %}
+            <a class="small-link" href="/checkout/{{ p.id }}">View in shop {{ icon.i('arrow-up-right', 13) }}</a>
+          {% endif %}
+        </div>
+      </div>
+    </article>
+  {% else %}
+    <div class="empty-state shop-empty">
+      <span class="empty-art" aria-hidden="true">🧺</span>
+      No products are available right now.
+      <button type="button" class="button small" data-drawer-open="add-drawer">Add Product</button>
+    </div>
+  {% endfor %}
+  <div class="empty-state shop-empty no-match" hidden>No products match your search.</div>
+</div>
+
+{# Slide-over: add product #}
+<div class="drawer" id="add-drawer" hidden>
+  <div class="drawer-scrim" data-drawer-close></div>
+  <aside class="drawer-panel" role="dialog" aria-modal="true" aria-labelledby="add-title">
+    <div class="drawer-head">
+      <div>
+        <p class="eyebrow subtle">Catalog</p>
+        <h2 id="add-title">Add Product</h2>
+      </div>
+      <button type="button" class="icon-btn" data-drawer-close aria-label="Close">{{ icon.i('x') }}</button>
+    </div>
+
+    <div class="preview-card" aria-hidden="true">
+      <div class="product-art tone-other" id="pv-art"><span class="art-emoji" id="pv-emoji">🌿</span></div>
+      <div>
+        <strong id="pv-name">New product</strong>
+        <span class="price" id="pv-price">₹0.00</span>
+        <small class="muted" id="pv-stock">0 in stock</small>
+      </div>
+    </div>
+
+    <form method="post" action="/products/add" class="stacked-form" id="add-form">
+      <label class="field">
+        <span>Product name</span>
+        <input name="name" id="f-name" placeholder="e.g. Organic jaggery" autocomplete="off" required>
+      </label>
+      <div class="field-row">
+        <label class="field">
+          <span>Price</span>
+          <div class="input-affix"><em>₹</em><input name="price" id="f-price" type="number" step="0.01" min="0" inputmode="decimal" placeholder="0.00" required></div>
+        </label>
+        <label class="field">
+          <span>Stock</span>
+          <input name="stock" id="f-stock" type="number" min="0" inputmode="numeric" placeholder="0" required>
+        </label>
+      </div>
+      <p class="hint">{{ icon.i('sparkle', 14) }} Tip: names like “honey”, “saree” or “turmeric” get a matching shop image automatically.</p>
+      <div class="drawer-actions">
+        <button type="button" class="button secondary" data-drawer-close>Cancel</button>
+        <button type="submit">{{ icon.i('plus', 16) }}Add Product</button>
+      </div>
+    </form>
+  </aside>
+</div>
+
+{# Slide-over: edit product + quick restock #}
+<div class="drawer" id="edit-drawer" hidden>
+  <div class="drawer-scrim" data-drawer-close></div>
+  <aside class="drawer-panel" role="dialog" aria-modal="true" aria-labelledby="edit-title">
+    <div class="drawer-head">
+      <div>
+        <p class="eyebrow subtle" id="edit-ref">Catalog</p>
+        <h2 id="edit-title">Edit product</h2>
+      </div>
+      <button type="button" class="icon-btn" data-drawer-close aria-label="Close">{{ icon.i('x') }}</button>
+    </div>
+
+    <form method="post" action="/products" class="stacked-form" id="edit-form">
+      <label class="field">
+        <span>Product name</span>
+        <input name="name" id="e-name" autocomplete="off" required>
+      </label>
+      <div class="field-row">
+        <label class="field">
+          <span>Price</span>
+          <div class="input-affix"><em>₹</em><input name="price" id="e-price" type="number" step="0.01" min="0" inputmode="decimal" required></div>
+        </label>
+        <label class="field">
+          <span>Stock</span>
+          <input name="stock" id="e-stock" type="number" min="0" inputmode="numeric" required>
+        </label>
+      </div>
+      <div class="field">
+        <span class="field-label">Restock</span>
+        <div class="restock-chips" role="group" aria-label="Add units to stock">
+          {% for n in [5, 10, 25, 50] %}<button type="button" class="chip" data-add="{{ n }}">+{{ n }}</button>{% endfor %}
+        </div>
+        <small class="muted" id="e-change"></small>
+      </div>
+      <div class="drawer-actions">
+        <button type="button" class="button secondary" data-drawer-close>Cancel</button>
+        <button type="submit">{{ icon.i('check', 16) }}Save changes</button>
+      </div>
+    </form>
+  </aside>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(() => {
+  /* Drawers open through base.html; #add opens "Add Product", #edit-<id> opens that product */
+
+  /* Edit + restock */
+  const editDrawer = document.querySelector('#edit-drawer');
+  const editForm = document.querySelector('#edit-form');
+  const e = { name: document.querySelector('#e-name'), price: document.querySelector('#e-price'), stock: document.querySelector('#e-stock'), change: document.querySelector('#e-change') };
+  let original = 0;
+  const showChange = () => {
+    const now = parseInt(e.stock.value, 10) || 0, diff = now - original;
+    e.change.textContent = diff ? `${original} → ${now} in stock (${diff > 0 ? '+' : ''}${diff})` : '';
+  };
+  editDrawer.addEventListener('rc:drawer-open', (ev) => {
+    const card = ev.detail.opener.closest('.product');
+    editForm.action = `/products/${card.dataset.id}/update`;
+    document.querySelector('#edit-ref').textContent = `#${card.dataset.id}`;
+    e.name.value = card.dataset.label;
+    e.price.value = Number(card.dataset.price);
+    e.stock.value = original = Number(card.dataset.stock);
+    showChange();
+    if (ev.detail.opener.matches('[data-restock]')) setTimeout(() => e.stock.select(), 140);
+  });
+  editDrawer.querySelectorAll('[data-add]').forEach((b) => b.addEventListener('click', () => {
+    e.stock.value = (parseInt(e.stock.value, 10) || 0) + Number(b.dataset.add);
+    showChange();
+  }));
+  e.stock.addEventListener('input', showChange);
+  const openFromHash = () => {
+    const linked = location.hash.match(/^#edit-(\d+)$/);
+    const button = linked && document.querySelector(`#product-${linked[1]} .art-edit`);
+    if (button) button.click();
+    else if (location.hash === '#add') RC.openDrawer(document.querySelector('#add-drawer'));
+  };
+  openFromHash();
+  window.addEventListener('hashchange', openFromHash);
+
+  /* Live preview */
+  const kinds = [
+    [/basket|bamboo/, '🧺', 'craft'], [/pot|clay/, '🏺', 'craft'], [/turmeric|haldi/, '🫚', 'spice'],
+    [/chilli|masala|spice|pepper/, '🌶️', 'spice'], [/saree|shawl|cloth/, '🧣', 'textile'], [/cotton|bag|woven/, '👜', 'textile'],
+    [/honey/, '🍯', 'food'], [/rice|wheat|millet|grain/, '🌾', 'food'], [/jaggery|pickle|ghee/, '🫙', 'food'], [/mango/, '🥭', 'food'],
+  ];
+  const f = { name: document.querySelector('#f-name'), price: document.querySelector('#f-price'), stock: document.querySelector('#f-stock') };
+  const preview = () => {
+    const n = f.name.value.trim();
+    const hit = kinds.find(([re]) => re.test(n.toLowerCase())) || [null, '🌿', 'other'];
+    document.querySelector('#pv-name').textContent = n || 'New product';
+    document.querySelector('#pv-emoji').textContent = hit[1];
+    document.querySelector('#pv-art').className = 'product-art tone-' + hit[2];
+    document.querySelector('#pv-price').textContent = RC.money(f.price.value);
+    document.querySelector('#pv-stock').textContent = (parseInt(f.stock.value, 10) || 0) + ' in stock';
+  };
+  Object.values(f).forEach((el) => el.addEventListener('input', preview));
+
+  /* Filter / sort / view */
+  const grid = document.querySelector('#product-grid');
+  const cards = [...grid.querySelectorAll('.product')];
+  const noMatch = grid.querySelector('.no-match');
+  function apply() {
+    const q = document.querySelector('#product-search').value.trim().toLowerCase();
+    const kind = document.querySelector('#product-kind').value;
+    const sort = document.querySelector('#product-sort').value;
+    const by = {
+      new: (a, b) => a.dataset.order - b.dataset.order,
+      'price-asc': (a, b) => a.dataset.price - b.dataset.price,
+      'price-desc': (a, b) => b.dataset.price - a.dataset.price,
+      'stock-asc': (a, b) => a.dataset.stock - b.dataset.stock,
+      name: (a, b) => a.dataset.name.localeCompare(b.dataset.name),
+    }[sort];
+    let shown = 0;
+    cards.sort(by).forEach((c) => {
+      const ok = (!q || c.dataset.name.includes(q)) && (kind === 'all' || c.dataset.kind === kind);
+      c.hidden = !ok; if (ok) shown++;
+      grid.insertBefore(c, noMatch);
+    });
+    noMatch.hidden = !cards.length || shown > 0;
+  }
+  ['#product-search', '#product-kind', '#product-sort'].forEach((s) => document.querySelector(s).addEventListener('input', apply));
+  RC.busy = () => document.querySelector('#product-search').value.trim() !== '' || document.querySelector('#product-kind').value !== 'all';
+  document.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('click', () => {
+    document.querySelectorAll('[data-view]').forEach((x) => x.classList.toggle('is-active', x === b));
+    grid.classList.toggle('is-list', b.dataset.view === 'list');
+    try { localStorage.setItem('rc-product-view', b.dataset.view); } catch (e) {}
+  }));
+  try { if (localStorage.getItem('rc-product-view') === 'list') document.querySelector('[data-view="list"]').click(); } catch (e) {}
+})();
+</script>
+{% endblock %}
